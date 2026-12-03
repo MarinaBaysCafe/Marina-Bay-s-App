@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Marina Bay's Cafe. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="../../shared/js/security.js"></script>
+<script src="../../shared/js/roles.js"></script>
+<script src="../../shared/js/quota.js"></script>
+<script src="../../shared/js/firebase-config.js"></script>
+<script src="../../shared/js/cloud.js" data-uses="dailyinv"></script>
+<meta name="robots" content="noindex, nofollow">
+<meta name="author" content="Marina Bay's Cafe">
+<meta name="copyright" content="Copyright 2026 Marina Bay's Cafe. All rights reserved.">
+<title>Inventory | Marina Bay's Cafe</title>
+<meta name="theme-color" content="#104050">
+<link rel="icon" type="image/png" href="../../shared/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="../../shared/icons/counter-apple-touch-icon.png">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/inventory.css">
+<style>body{margin:0;background:#eef2f1}@media (prefers-color-scheme:dark){body{background:#0c1a1f}}</style>
+</head>
+<body>
+<div id="app"></div>
+<noscript>This app needs JavaScript turned on.</noscript>
+<script src="../../shared/js/daily-inv.js"></script>
+<script type="module" src="js/main.js"></script>
+<script>
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('../../sw.js').catch(function () {});
+}
+</script>
+</body>
+</html>
