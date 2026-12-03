@@ -33,3 +33,11 @@ Update on 3 December 2026: orders in Google Sheets
 Every order can now also be written to a Google Sheet, one row per item, through a small Google Apps Script. Setup is in docs/google-sheets/README.md (about 10 minutes: paste Code.gs into the sheet's Apps Script, set a secret code, deploy as a web app). Then, on each phone that takes orders, open Backup and reset (Data), paste the web address and the secret code, tick the switch and press Test connection. Orders wait and are retried if there is no internet. Refunds replace the order's rows. Deleted orders are marked Deleted. The address and code stay on the phone and are not in backups or cloud sync. The sheet is a report copy; nothing is read back from it.
 
 Before you rely on it: try it once against your real Google account (Test connection, then one sale). It was tested here only against a copy of the script in a fake sheet and a mock of the Google address.
+
+Update on 3 December 2026: one clean look
+
+What was different, and is now the same: Settings and Receipts had their own back-arrow header (now the same header as the rest); Inventory had its own header words, underlined text actions and a different bottom bar marker (now matches); headings were serif on some pages and plain on others (now plain, with the cafe name as the only serif); the header had one, two or three buttons depending on the page (now Home plus at most one related page); two copies of the date chips; two cards that both said calendar; the "Sign in" label above a "Sign in with Google" button on Sync. Fixed a real bug: on Settings the cards were squeezed and cut off on a phone because they were not inside <main>.
+
+Also: Money counter and Expenses had a "See this day in the calendar" button next to a Calendar tab. It is now "Day summary". Home said "1 items in 1 sections"; now "1 item in 1 section".
+
+Not changed on purpose: the public menu page (what customers see) keeps its own design. The Inventory bottom bar keeps its icons, and its date bar stays in the header (it is a separate module with dark mode). Desktop width still differs by page on purpose: pages with two panels (POS, Calendar, Money counter, Expenses, Menu, Recipes, Home) use the wide layout, list and form pages stay in a narrow column.

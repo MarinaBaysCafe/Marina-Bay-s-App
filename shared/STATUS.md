@@ -48,3 +48,15 @@ Keys on the phone: mbsheets_cfg_v1 (address, code, on/off), mbsheets_sent_v1 (wh
 Limits: the sheet is a report copy, nothing is read back. The secret code sits on each phone that sends, so a cashier phone that a manager sets up holds it (it is stored as plain text on the phone, like the other settings). The code only lets someone add or replace rows in this one sheet. Each phone that should send needs setting up. Google may take a few seconds to answer; the app waits up to 25 seconds, then tries again later. Only tested here against a mock of the Google endpoint and a copy of the script run in a fake sheet, not against real Google. Try Test connection, then one real sale.
 
 sw.js: sheets.js is kept for offline use and the cache name is now mbc-v54.
+
+One look for every page (3 December 2026)
+
+New shared/css/ui.css, loaded last on every page (order is now app.css, wide.css, brand.css, ui.css). What it settles:
+- Type: the serif is only for the cafe name in the header. Headings, tile titles and numbers are the system font. Two heading levels: a small capital label for a group (.sect, h2.sec) and a bold title for a block (h3, .exp-h, .day-h, .monthbar h2).
+- Header: logo, the cafe name, the page name under it, and at most two buttons (one related page, and Home). "All apps" is now Home everywhere. The name no longer runs off the edge on a phone.
+- Cards, fields, sheets and chips share one corner size, border and spacing (tokens at the top of ui.css). The Analytics date chips were their own copy of the chips; they now share the one look and wrap instead of hiding what is off to the side.
+- Home: the Manage and Settings lists are a stack of cards on a phone (they had dark top borders and square corners).
+- Hover feedback for a mouse (not on phones), and less motion for people who ask for it.
+- sw.js: ui.css is kept for offline use and the cache name is now mbc-v55.
+
+Header buttons by page: POS has Shift. Shift has POS. Calendar has Analytics. Analytics has Calendar. Menu has POS. Recipes and QR print have Menu. Every other page has Home only. The Menu link on the POS header and the Analytics link on the Shift header were taken out (they are one tap away on Home), to keep every header the same size.
