@@ -13,3 +13,5 @@ The app screens do not show the signed in role yet.
 New in Phase 4: MBCloud.pending() can take a list of names, for example pending(['sales', 'shifts']), so a page can check only those lists. The POS uses this for its waiting to sync chip.
 
 Roles (3 December 2026): after signing in, the app looks up the signed in account in the staff list and keeps the answer on the phone. The Sync page now shows it, for example Signed in as anna@gmail.com (Cashier). The lookup is in cloud.js (getRole): a line in the staff list gives manager or cashier. No line, but the account can list the staff, means owner. No line and it cannot list means not on the staff list, which is treated like a cashier. If the phone is offline the last saved role is kept. Signing out does not clear the saved role, so a cashier cannot get the manager screens by signing out. Signing in with an owner or manager account on that phone lifts it. The note above that the screens do not show the role is out of date.
+
+Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only. The extra "Sign in" label above the Sign in with Google button is gone.

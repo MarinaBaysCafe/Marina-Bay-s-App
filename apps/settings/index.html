@@ -24,10 +24,16 @@
 </style>
 <link rel="stylesheet" href="../../shared/css/wide.css">
 <link rel="stylesheet" href="../../shared/css/brand.css">
+<link rel="stylesheet" href="../../shared/css/ui.css">
 </head>
 <body class="pg-narrow">
 <div class="app">
-  <div class="top"><a href="../home/" class="icon-btn" aria-label="Back">&#8249;</a><b>Settings</b></div>
+  <div class="top">
+    <a class="logo" href="../home/" aria-label="Home"><img src="../../shared/icons/logo-64.png" alt=""></a>
+    <div><b>Marina Bay's Cafe</b><span class="sub">Settings</span></div>
+    <nav class="apps" aria-label="Apps"><a href="../home/">Home</a></nav>
+  </div>
+  <main id="main">
   <section class="set-card">
     <h3>Receipts</h3>
     <label class="switch-row"><span class="t">Print receipt after charging<small>Prints on its own when a sale is saved.</small></span><input type="checkbox" id="auto"><span class="switch"></span></label>
@@ -70,6 +76,7 @@
     <div class="note">Resets only these settings (methods, discounts, units, auto-print, beeper and table numbers) to the defaults. Sales, shifts, menu, inventory and recipes are never touched. Your current settings are kept so you can undo.</div>
     <div class="row"><button class="rm" id="reset">Reset settings</button><button class="add" id="undo">Undo reset</button></div>
   </section>
+  </main>
 </div>
 <script src="../../shared/js/pos-config.js"></script>
 <script src="../../shared/js/guard.js"></script>

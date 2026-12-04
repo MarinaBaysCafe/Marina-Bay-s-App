@@ -13,3 +13,5 @@ The PIN lock is on this page. The PIN is checked on the phone only, and there ar
 Roles (3 December 2026): this page stays open to cashiers. It loads roles.js so a cashier phone stays limited everywhere.
 
 Google Sheets (3 December 2026): loads shared/js/sheets.js, so a phone set up for it sends its orders to the sheet in the background. Nothing on this screen changes. When an order is deleted here, the sheet row is marked Deleted.
+
+Look (3 December 2026): same header as every page, with a Home button instead of a back arrow. The header line reads Receipts and how many are saved on this phone. The filter chips wrap.

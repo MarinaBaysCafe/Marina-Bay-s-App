@@ -23,3 +23,5 @@ Not built: a daily close lock and branch support. See the root STATUS.md.
 Roles and buttons (3 December 2026): on a cashier phone the Orders list shows only today's orders and no day total, and the earlier and later day arrows are hidden. The Menu link in the top bar is hidden for cashiers. The links in the top bar and the text buttons (Cancel, Rest, Split payment and so on) are now bordered buttons.
 
 Google Sheets (3 December 2026): loads shared/js/sheets.js, so a phone set up for it sends its orders to the sheet in the background. Nothing on this screen changes. When an order is deleted here, the sheet row is marked Deleted.
+
+Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home (hidden here, the logo goes Home) and Shift.

@@ -34,10 +34,15 @@
 </style>
 <link rel="stylesheet" href="../../shared/css/wide.css">
 <link rel="stylesheet" href="../../shared/css/brand.css">
+<link rel="stylesheet" href="../../shared/css/ui.css">
 </head>
 <body class="pg-narrow">
 <div class="app">
-  <div class="top"><a href="../home/" class="icon-btn" aria-label="Back">&#8249;</a><div><b>Receipts</b><span class="sub" id="subTitle"></span></div></div>
+  <div class="top">
+    <a class="logo" href="../home/" aria-label="Home"><img src="../../shared/icons/logo-64.png" alt=""></a>
+    <div><b>Marina Bay's Cafe</b><span class="sub">Receipts &middot; <span id="subTitle"></span></span></div>
+    <nav class="apps" aria-label="Apps"><a href="../home/">Home</a></nav>
+  </div>
   <div class="filters">
     <input type="search" id="q" placeholder="Receipt no., item, amount, employee, payment" autocomplete="off" aria-label="Search receipts">
     <div class="fgrid">

@@ -17,3 +17,5 @@ New in Phase 3: locked backups. A password box sits above the backup button. Wit
 Roles (3 December 2026): this page is now for the owner and managers. A cashier phone sees a "Managers only" screen with a Back to home button, and a Manager PIN button when a Manager PIN is set (it opens the page for 10 minutes). It is the same for a phone signed in with an account that is not on the staff list. Phones that never signed in are not limited. See shared/STATUS.md for how roles work.
 
 Google Sheets (3 December 2026): new Google Sheets section on this page (managers only): Web app URL, Secret code, a Send orders switch, and the buttons Save, Test connection, Send now and Send past orders, with a line that says how many orders are waiting, when the last one went, and the last problem. The address and code are kept on this phone under mbsheets_* so they are not in backups and not in cloud sync. To set up a cashier phone, a manager unlocks it with the Manager PIN and opens this page. Setup steps for Google are in docs/google-sheets/README.md.
+
+Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only.

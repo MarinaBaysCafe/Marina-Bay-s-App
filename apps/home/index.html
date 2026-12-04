@@ -58,6 +58,7 @@
 </style>
 <link rel="stylesheet" href="../../shared/css/wide.css">
 <link rel="stylesheet" href="../../shared/css/brand.css">
+<link rel="stylesheet" href="../../shared/css/ui.css">
 </head>
 <body class="pg-home">
 <div class="app">
@@ -154,7 +155,7 @@
   var invN = window.MBDailyInv ? MBDailyInv.summary(today).done : 0;
   $('tInv').textContent = invN ? invN + (invN === 1 ? ' item counted today' : ' items counted today') : 'Daily count sheets';
   $('tRec').textContent = D.getRecipes().recipes.length ? D.getRecipes().recipes.length + ' recipes' : 'Ingredients and cost';
-  $('tMenu').textContent = menu.items.length + ' items in ' + menu.categories.length + ' sections';
+  $('tMenu').textContent = menu.items.length + (menu.items.length === 1 ? ' item in ' : ' items in ') + menu.categories.length + (menu.categories.length === 1 ? ' section' : ' sections');
 
   if (window.MBSecurity && MBSecurity.enabled()) { var lb = $('lockBtn'); lb.hidden = false; lb.onclick = function () { MBSecurity.lockNow(); }; }
   if (window.MBCloud) {
