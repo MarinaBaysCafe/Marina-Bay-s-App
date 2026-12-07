@@ -31,8 +31,8 @@
   function done(tx) { return new Promise(function (res, rej) { tx.oncomplete = function () { res(); }; tx.onerror = tx.onabort = function () { rej(tx.error || new Error('transaction failed')); }; }); }
   function getAll(store) { return open().then(function (d) { return new Promise(function (res, rej) { var rq = d.transaction(store, 'readonly').objectStore(store).getAll(); rq.onsuccess = function () { res(rq.result || []); }; rq.onerror = function () { rej(rq.error); }; }); }); }
 
-  // a short text that changes whenever an order changes (refund, return, stock). Cheap: no JSON of the whole order.
-  function fp(s) { return [s.id, s.net, s.disc, s.ref ? 1 : 0, s.refT || 0, s.ret ? 1 : 0, s.inv ? 1 : 0, s.lines ? s.lines.length : 0, s.t].join('|'); }
+  // a short text that changes whenever an order changes (correction, return, stock). Cheap: no JSON of the whole order.
+  function fp(s) { return [s.id, s.net, s.disc, s.cor ? 1 : 0, s.corT || 0, s.ret ? 1 : 0, s.inv ? 1 : 0, s.lines ? s.lines.length : 0, s.t].join('|'); }
 
   function flush() {
     timer = null; var job = pending; pending = null; if (!job) return Promise.resolve();

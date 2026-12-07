@@ -140,25 +140,27 @@ function lastSale(w) { var s = w.MBShift.sales(); return s[s.length - 1]; }
   ok(w.MBShift.sales().length === 0 && d.getElementById('payGo'), 'other discount: cancelling the PIN keeps the sheet open, saves nothing');
   click(w, d.getElementById('payGo')); await sleep(40); ok(!!d.getElementById('mbgPin'), 'other discount: Charge works again after a cancelled PIN (not stuck)');
 
-  // 6. fixing an order: old sale refunded WITH cups/lids returned, so after the shift only the new sale counts
+  // 6. fixing an order: old sale marked corrected WITH cups/lids returned, so after the shift only the new sale counts
   function barOut(w, name) { var db = JSON.parse(w.localStorage.getItem('marinabays_dailyinv_v1') || 'null'), day = db && db.days[w.MBDailyInv.today()], r = day && day.bar.rows[name]; return r ? r.u : null; }
   dom = await pos({ 'marinabays_config_v1': { tags: { ask: false } } }); w = dom.window; d = w.document;
   w.MBShift.start(100, 'Ana');
   var o2 = w.MBShift.makeSale([{ name: 'Latte', opt: '16 oz', price: 120, addons: [], note: '', qty: 1, k: 'z' }], { disc: 0, discs: [], lineDisc: [0], splits: [{ id: 'cash', name: 'Cash', cash: true, amt: 120, ref: '' }], type: 'dine', cust: '', ids: [], vat: null });
   ok(w.MBShift.addSale(o2) && barOut(w, '16oz dabba') === null, 'fix: original sale saved, nothing goes to the inventory until the shift is closed');
   click(w, d.getElementById('ordBtn')); await sleep(20); click(w, q(d, 'button[data-oid]')); await sleep(20);
-  click(w, d.getElementById('ordFix')); await sleep(60);
-  ok(!d.getElementById('mbgPin'), 'fix: no PIN set, correction opens straight away');
+  click(w, d.getElementById('ordFix')); await sleep(40);
+  ok(/No money is returned/.test(d.querySelector('.mdl').textContent), 'fix: the correction box says no money is returned');
+  click(w, d.getElementById('mdlOk')); await sleep(60);
+  ok(!d.getElementById('mbgPin'), 'fix: no PIN set, correction opens after one confirm');
   click(w, d.getElementById('openCart')); await sleep(20);
   ok(/Correcting/.test(d.getElementById('sheet').textContent), 'fix: cart says it is correcting the old order');
   ok(w.MBShift.sales().length === 1, 'fix: nothing changed until the new order is charged');
   click(w, d.getElementById('chargeBtn')); await sleep(20); click(w, d.getElementById('payGo')); await sleep(80);
   var all = w.MBShift.sales(), oldNow = all.filter(function (x) { return x.id === o2.id; })[0], neu = all[all.length - 1];
-  ok(all.length === 2 && oldNow.ref && neu.fix === o2.id, 'fix: old order refunded, new order saved with fix=old id');
+  ok(all.length === 2 && oldNow.cor && neu.fix === o2.id, 'fix: old order corrected, new order saved with fix=old id');
   ok(oldNow.ret === 1 && !neu.ret, 'fix: old order gave its cup and lid back, new order keeps its own');
   w.MBShift.close('Ana', 220);
   ok(barOut(w, '16oz dabba') === '1' && barOut(w, 'Flat lids') === '1', 'fix: after the shift the inventory shows 1 cup and 1 lid used (not 2, not 0)');
-  ok(w.MBShift.sales().filter(function (x) { return !x.ref; }).length === 1, 'fix: exactly one live sale remains');
+  ok(w.MBShift.sales().filter(function (x) { return !x.cor; }).length === 1, 'fix: exactly one live sale remains');
 
   // 5. speed and clarity
   dom = await pos({}); w = dom.window; d = w.document;

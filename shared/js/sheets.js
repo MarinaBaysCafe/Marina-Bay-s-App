@@ -3,7 +3,7 @@
    - The sheet is a report copy. The app and Firestore stay the real record. Nothing is read back from the sheet.
    - Safe to repeat: the sheet replaces the rows of an order that it already has, so sending twice never doubles anything.
    - Nothing is lost when offline or when Google is down: an order stays "waiting" until the sheet confirms it.
-   - A refunded order is sent again with Status Refunded. An order deleted on this phone is marked Deleted (rows stay, for the record).
+   - A corrected order is sent again with Status Corrected. An order deleted on this phone is marked Deleted (rows stay, for the record).
    - Set up per phone (Data page, managers only). The web address and the secret code are kept on the phone under mbsheets_*,
      so they are NOT in backups and NOT in cloud sync. Every phone that should send orders needs them.
    - Only the last 3 days are checked each time. "Send past orders" sends the rest.
@@ -13,7 +13,7 @@
   var BATCH = 15, WINDOW_MS = 3 * 86400000, EVERY_MS = 30000, TIMEOUT_MS = 25000;
   var HEADER = ['Order ID', 'Order no.', 'Date', 'Time', 'Shift', 'POS', 'Cashier', 'Type', 'Customer', 'Beeper', 'Table',
     'Line', 'Item', 'Size', 'Add-ons', 'Note', 'Qty', 'Unit price', 'Line discount', 'Line total',
-    'Order gross', 'Order discount', 'Order net', 'Payment', 'Discounts used', 'Status', 'Refunded at', 'Owner order'];
+    'Order gross', 'Order discount', 'Order net', 'Payment', 'Discounts used', 'Status', 'Corrected at', 'Owner order'];
   var busy = false, timer = null, lastKick = 0;
 
   function get(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
@@ -35,13 +35,14 @@
   function rows(s) {
     var iso = manila(s.t), lines = s.lines && s.lines.length ? s.lines : [null], out = [];
     var disc = (s.discs || []).map(function (x) { return x && x.name ? x.name + (x.item ? ' (' + x.item + ')' : '') : ''; }).filter(Boolean).join(', ');
-    var refAt = s.ref && s.refT ? manila(s.refT).slice(0, 10) + ' ' + manila(s.refT).slice(11, 16) : '';
+    var refAt = s.cor && s.corT ? manila(s.corT).slice(0, 10) + ' ' + manila(s.corT).slice(11, 16) : '';
     lines.forEach(function (l, i) {
       var unit = 0, add = '', row;
       if (l) {
         unit = Number(l.price) || 0;
         (l.addons || []).forEach(function (a) { unit += Number(a.p) || 0; });
-        add = (l.addons || []).map(function (a) { return String(a.n) + (a.q > 1 ? ' x' + a.q : ''); }).join(', ');
+        // the section's option choices (for example Iced) come first, then the extras
+        add = (l.sel || []).map(function (x) { return String(x.v); }).concat((l.addons || []).map(function (a) { return String(a.n) + (a.q > 1 ? ' x' + a.q : ''); })).join(', ');
       }
       var first = i === 0;
       row = [s.id, orderNo(s), iso.slice(0, 10), iso.slice(11, 16), s.shift == null ? '' : s.shift, s.pos || '', s.emp || '', s.type === 'take' ? 'Take out' : 'Dine in',
@@ -49,7 +50,7 @@
         l ? i + 1 : '', l ? l.name : '', l ? l.opt || '' : '', add, l ? l.note || '' : '', l ? l.qty : '', l ? m2(unit) : '', l ? m2(l.disc) : '', l ? m2(unit * l.qty - (Number(l.disc) || 0)) : '',
         // the order totals sit on the first row only, so a sum of the column is never counted twice
         first ? m2(s.gross) : '', first ? m2(s.disc) : '', first ? m2(s.net) : '', first ? payText(s) : '', first ? disc : '',
-        s.ref ? 'Refunded' : 'Paid', first ? refAt : '', first && s.own ? 'Yes' : ''];
+        s.cor ? 'Corrected' : 'Paid', first ? refAt : '', first && s.own ? 'Yes' : ''];
       out.push(row);
     });
     return out;

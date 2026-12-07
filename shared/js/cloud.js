@@ -225,6 +225,13 @@
         return { v: 2, sheets: sheets, days: days, settings: (ex && ex.settings) || { theme: 'auto' } };   // the theme stays on each phone
       }
     },
+    // Items marked out of stock. Its own list because cashiers may write it and may not write the menu (see firestore.rules).
+    // One record per item, { o: 1|0, t: time }. The newest record wins.
+    avail: {
+      key: 'marinabays_avail_v1', coll: 'sync_avail',
+      to: function (o) { var m = {}; Object.keys(o || {}).forEach(function (id) { if (o[id] && typeof o[id] === 'object') m['i:' + id] = S(o[id]); }); return m; },
+      from: function (m) { return collect(m, 'i:'); }
+    },
     expenses: {
       key: 'marinabays_expenses_v1', coll: 'sync_expenses',
       to: function (o) {
@@ -417,8 +424,11 @@
     if (sh && sh.h === H(r.v || '') && !!sh.d === !!r.d) return 'same';
     var lv = lm[r.id];
     if (r.d ? lv === undefined : lv === r.v) return 'adopt';
-    var base = sh && !sh.d ? sh.v : undefined;
-    return lv !== base ? 'localwins' : 'fresh';
+    // Did this phone change the record since it last synced? A merged list keeps the text it synced (sh.v). The other lists keep only a
+    // fingerprint (sh.h), so compare that. Without this, a phone that never touched a record counted as having changed it, ignored what
+    // the other phone saved, and uploaded its old copy over it (a menu, settings or out of stock change never reached the other phones).
+    var unchanged = (!sh || sh.d) ? lv === undefined : (sh.v !== undefined ? lv === sh.v : (lv !== undefined && H(lv) === sh.h));
+    return unchanged ? 'fresh' : 'localwins';
   }
   function applyRecs(n, recs) {
     var d = dm(n), m = localMap(n) || {}, nr = [];

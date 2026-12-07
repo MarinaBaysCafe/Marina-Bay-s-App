@@ -32,18 +32,18 @@ async function until(f, ms) { var t = Date.now(); while (Date.now() - t < (ms ||
   ok(await S.setManagerPin('5678', '9999') && await S.verifyManager('5678'), 'and changed back');
 
   // ---- the approval box
-  ok(G.needsManager({ title: 'Refund order 5' }) && G.needsManager({ title: 'Delete Shift 2' }) && G.needsManager({ title: 'Correct order 5' }) && G.needsManager({ title: 'Manual discount' }), 'refund, delete, correct and manual discount need the manager');
-  ok(!G.needsManager({ title: 'Open drawer' }) && !G.needsManager({ title: 'Refund', manager: false }) && G.needsManager({ title: 'Anything', manager: true }), 'other asks do not, and the caller can force it either way');
+  ok(G.needsManager({ title: 'Mark order 5 corrected' }) && G.needsManager({ title: 'Delete Shift 2' }) && G.needsManager({ title: 'Correct order 5' }) && G.needsManager({ title: 'Manual discount' }), 'refund, delete, correct and manual discount need the manager');
+  ok(!G.needsManager({ title: 'Open drawer' }) && !G.needsManager({ title: 'Correct', manager: false }) && G.needsManager({ title: 'Anything', manager: true }), 'other asks do not, and the caller can force it either way');
 
-  var res = null; G.ask({ title: 'Refund order 5', detail: 'P100 back' }).then(function (r) { res = r; });
-  ok(await until(function () { return q(d, '#mbgPin'); }), 'refund: the approval box opens');
+  var res = null; G.ask({ title: 'Mark order 5 corrected', detail: 'P100 left out' }).then(function (r) { res = r; });
+  ok(await until(function () { return q(d, '#mbgPin'); }), 'correction: the approval box opens');
   ok(q(d, '#mbgPin').getAttribute('placeholder') === 'Manager PIN', 'it asks for the Manager PIN');
   q(d, '#mbgPin').value = '1234'; K.click(w, q(d, '#mbgOk'));                              // the lock PIN, which a cashier knows
-  ok(await until(function () { return /Wrong manager PIN/.test(q(d, '#mbgErr').textContent); }) && res === null, 'the lock PIN does not approve a refund');
+  ok(await until(function () { return /Wrong manager PIN/.test(q(d, '#mbgErr').textContent); }) && res === null, 'the lock PIN does not approve a correction');
   q(d, '#mbgPin').value = '5678'; q(d, '#mbgWhy').value = 'wrong size'; K.click(w, q(d, '#mbgOk'));
   ok(await until(function () { return res; }) && res.ok && res.mgr && res.reason === 'wrong size', 'the manager PIN approves it and the reason is kept');
-  G.log('Refund', 'Order 5 · P100', 'wrong size');
-  var last = G.list(1)[0]; ok(last.a === 'Refund' && last.mgr === 1, 'the activity log marks the line as approved by the manager PIN');
+  G.log('Corrected', 'Order 5 · P100', 'wrong size');
+  var last = G.list(1)[0]; ok(last.a === 'Corrected' && last.mgr === 1, 'the activity log marks the line as approved by the manager PIN');
   G.log('Reprint', 'Order 5', ''); ok(!G.list(1)[0].mgr, 'the next line is not marked');
 
   res = null; G.ask({ title: 'Reprint order 5' }).then(function (r) { res = r; });
@@ -58,9 +58,9 @@ async function until(f, ms) { var t = Date.now(); while (Date.now() - t < (ms ||
   // ---- turn the manager PIN off
   ok(!(await S.removeManagerPin('0000')) && S.hasManager(), 'turning it off: a wrong PIN does nothing');
   ok(await S.removeManagerPin(code) && !S.hasManager(), 'turning it off with the recovery code works (the owner keeps it)');
-  res = null; G.ask({ title: 'Refund order 5' }).then(function (r) { res = r; });
+  res = null; G.ask({ title: 'Mark order 5 corrected' }).then(function (r) { res = r; });
   await until(function () { return q(d, '#mbgPin'); });
-  ok(q(d, '#mbgPin').getAttribute('placeholder') === 'PIN', 'with no manager PIN a refund asks for the lock PIN again');
+  ok(q(d, '#mbgPin').getAttribute('placeholder') === 'PIN', 'with no manager PIN a correction asks for the lock PIN again');
   q(d, '#mbgPin').value = '1234'; K.click(w, q(d, '#mbgOk')); await until(function () { return res; });
   ok(res.ok && !res.mgr, 'and the lock PIN approves it');
   ok(dom.errors.length === 0, 'no page errors on Settings (' + dom.errors.join(' | ') + ')');

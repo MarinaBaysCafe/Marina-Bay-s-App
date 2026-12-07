@@ -2,7 +2,7 @@
    PIN lock for the Marina Bay's Cafe apps. Loaded in the <head> of every page.
    The PIN is never stored. Only a salted PBKDF2 hash is kept on this device.
    This keeps casual users out. It does not encrypt the data stored in the browser.
-   An optional second PIN (the manager PIN) is needed for refund, delete, correct and manual discount, see MBGuard. */
+   An optional second PIN (the manager PIN) is needed for delete, correct, mark corrected and manual discount, see MBGuard. */
 (function () {
   var KEY = 'marinabays_security_v1';
   var S_OK = 'mb_unlocked', S_LAST = 'mb_last';
@@ -187,7 +187,7 @@
       save(); markUnlocked(); return code;
     },
     removePin: function () { delete cfg.pin; delete cfg.recovery; cfg.fails = 0; cfg.until = 0; save(); },
-    /* Manager PIN: a second PIN for refund, delete, correct and manual discount. Cashiers know the lock PIN, only the manager knows this one.
+    /* Manager PIN: a second PIN for delete, correct, mark corrected and manual discount. Cashiers know the lock PIN, only the manager knows this one.
        Setting or changing it needs the lock PIN (first time) or the current manager PIN (change). It must differ from the lock PIN. */
     hasManager: function () { return !!(cfg.mgr && cfg.mgr.hash); },
     verifyManager: async function (pin) { return !!(cfg.mgr && cfg.mgr.hash) && canHash() && await check(cfg.mgr, String(pin)); },

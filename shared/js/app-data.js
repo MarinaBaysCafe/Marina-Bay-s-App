@@ -6,6 +6,7 @@
   var MENU_KEY = 'marinabays_menu_v1';
   var RECIPES_KEY = 'marinabays_recipes_v1';
   var INV_KEY = 'marinabays_inventory_v1';
+  var AVAIL_KEY = 'marinabays_avail_v1';
 
   function uid(p) { return (p || 'x') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -46,12 +47,24 @@
     d.addonGroups = d.addonGroups || [];
     return d;
   }
+  /* Older menus have no option groups. They are filled in memory when the menu is read (nothing is written, so a cashier phone never
+     tries to save the menu): every section gets optionGroups = [], every item a desc. A section's other fields (group, lid, sizes, note)
+     and every item, size and price stay exactly as they were. */
+  function normMenu(m) {
+    m.addonGroups = m.addonGroups || [];
+    m.categories.forEach(function (c) {
+      if (!Array.isArray(c.optionGroups)) c.optionGroups = [];
+      c.optionGroups.forEach(function (g) { if (!g.id) g.id = uid('og'); if (!Array.isArray(g.choices)) g.choices = []; if (g.req === undefined) g.req = true; });
+    });
+    m.items.forEach(function (i) { if (i.desc == null) i.desc = ''; });
+    return m;
+  }
   function loadMenu() {
     try {
       var m = JSON.parse(localStorage.getItem(MENU_KEY));
-      if (m && Array.isArray(m.categories) && Array.isArray(m.items)) { m.addonGroups = m.addonGroups || []; return m; }
+      if (m && Array.isArray(m.categories) && Array.isArray(m.items)) return normMenu(m);
     } catch (e) {}
-    return defaultMenu();
+    return normMenu(defaultMenu());
   }
   var menu = loadMenu();
   function writeMenu() { try { localStorage.setItem(MENU_KEY, JSON.stringify(menu)); return true; } catch (e) { return false; } }
@@ -61,13 +74,18 @@
     dropGone(menu.categories); dropGone(menu.items); dropGone(menu.addonGroups);
     return writeMenu();
   }
-  function resetMenu() { clearGone(); menu = defaultMenu(); writeMenu(); return menu; }
-  function setMenu(m) { clearGone(); menu = m; menu.addonGroups = menu.addonGroups || []; return writeMenu(); }
+  function resetMenu() { clearGone(); menu = normMenu(defaultMenu()); writeMenu(); return menu; }
+  function setMenu(m) { clearGone(); menu = normMenu(m); return writeMenu(); }
   function getMenu() { return menu; }
 
   function cat(id) { return menu.categories.filter(function (c) { return c.id === id; })[0] || null; }
   function item(id) { return menu.items.filter(function (i) { return i.id === id; })[0] || null; }
   function itemsIn(catId) { return menu.items.filter(function (i) { return i.cat === catId; }); }
+  // the choices a section asks for on every order of its items (for example Type: Hot or Iced). Only groups with a name and a choice.
+  function optionGroupsFor(catId) {
+    var c = cat(catId);
+    return c ? (c.optionGroups || []).filter(function (g) { return g && g.name && (g.choices || []).length; }) : [];
+  }
   function addonsFor(catId) {
     var out = [];
     menu.addonGroups.forEach(function (g) { if ((g.cats || []).indexOf(catId) !== -1) out.push(g); });
@@ -80,6 +98,31 @@
     return lo === hi ? pesoShort(lo) : pesoShort(lo) + ' to ' + pesoShort(hi);
   }
   function plainOption(it) { return it.options && it.options.length === 1 && (it.options[0].label === 'Regular' || !it.options[0].label); }
+
+  /* ---------- out of stock ----------
+     Kept apart from the menu on purpose: the menu can only be changed by an owner or a manager, but the cashier on the counter must be able
+     to mark an item out of stock. One small record per item: { o: 1 or 0, t: time }. The newest record wins, so a phone that marks an item
+     available again overrides an older "out". The old Sold out box on an item (soldOut) still counts until somebody switches the item here. */
+  function loadAvail() {
+    try { var a = JSON.parse(localStorage.getItem(AVAIL_KEY)); if (a && typeof a === 'object' && !Array.isArray(a)) return a; } catch (e) {}
+    return {};
+  }
+  var avail = loadAvail();
+  function reloadAvail() { avail = loadAvail(); return avail; }
+  function isOut(it) {
+    if (!it) return false;
+    var a = avail[it.id];
+    return a && typeof a === 'object' ? !!a.o : !!it.soldOut;
+  }
+  function outCount() { return menu.items.filter(isOut).length; }
+  // before saving, look at what another tab saved, so two tabs marking different items never undo each other
+  function setOut(id, out) {
+    if (!id) return false;
+    var mine = avail, st = loadAvail(); avail = st;
+    avail[id] = { o: out ? 1 : 0, t: Date.now() };
+    try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); return true; }
+    catch (e) { avail = mine; return false; }
+  }
 
   /* ---------- recipes ---------- */
   function loadRecipes() {
@@ -151,7 +194,8 @@
   window.MBData = {
     uid: uid, clone: clone, markGone: markGone, mergeById: mergeById, peso: peso, pesoShort: pesoShort, esc: esc, download: download, todayPH: todayPH, toast: toast,
     getMenu: getMenu, setMenu: setMenu, saveMenu: saveMenu, resetMenu: resetMenu, defaultMenu: defaultMenu,
-    cat: cat, item: item, itemsIn: itemsIn, addonsFor: addonsFor, priceText: priceText, plainOption: plainOption,
+    cat: cat, item: item, itemsIn: itemsIn, addonsFor: addonsFor, optionGroupsFor: optionGroupsFor, priceText: priceText, plainOption: plainOption,
+    isOut: isOut, setOut: setOut, outCount: outCount, reloadAvail: reloadAvail, normMenu: normMenu,
     reloadInventory: reloadInventory, getInventory: getInventory, setInventory: setInventory, saveInventory: saveInventory, resetInventory: resetInventory,
     getRecipes: getRecipes, setRecipes: setRecipes, saveRecipes: saveRecipes, recipeCost: recipeCost
   };

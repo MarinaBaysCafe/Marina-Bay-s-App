@@ -60,3 +60,13 @@ New shared/css/ui.css, loaded last on every page (order is now app.css, wide.css
 - sw.js: ui.css is kept for offline use and the cache name is now mbc-v55.
 
 Header buttons by page: POS has Shift. Shift has POS. Calendar has Analytics. Analytics has Calendar. Menu has POS. Recipes and QR print have Menu. Every other page has Home only. The Menu link on the POS header and the Analytics link on the Shift header were taken out (they are one tap away on Home), to keep every header the same size.
+
+POS update (7 December 2026)
+
+app-data.js: normMenu (reads an older menu with empty optionGroups and a desc on every item, writes nothing), optionGroupsFor(catId), and the Out of stock list: isOut, setOut, outCount, reloadAvail (key marinabays_avail_v1, one record per item {o: 1 or 0, t: time}, newest wins, setOut re-reads storage first so two tabs do not undo each other). An item's old soldOut flag counts until a record exists for it.
+
+shift-lib.js: markCorrected replaces refund (the order keeps its place, cor = 1, corT, corShift for the old way, ret for cups and lids); normSale and normReport rename the old field names whenever sales or shift reports are read, merged, restored or saved; day and report fields are corrected and cashCorrected (the formula is the same: start + cash payments - cash of corrected orders - paid out); correctPrompt (reasons list) replaces refundPrompt; groupLines groups lines by menu section and is used by the receipt, the printed order ticket and the POS; order lines keep cn (section name) and sel (option choices, shown under the size on the receipt). A corrected order's receipt says CORRECTED - NOT COUNTED. The report rows are Corrected, not counted (cash) and Corrected orders.
+
+cloud.js: new list avail (sync_avail). Fixed classify: for lists that keep only a fingerprint of what was synced, a phone that had not changed a record counted as having changed it, so it ignored the other phone's newer version and uploaded its old copy over it (menu, settings, sales, shifts, counter, recipes). It now compares the local record with the synced fingerprint. firestore.rules: sync_avail is in names() and in cashierWrites(); the menu is still manager only.
+
+guard.js and security.js: the manager PIN is asked for delete, correct, mark corrected and manual discount (refund is gone from the list). sheets.js: Status is Corrected, the column is Corrected at, and the option choices come first in the Add-ons column; the sheet's old Refunded rows are replaced when an order is sent again (Send past orders does all). menu-snapshot.js: the public menu marks out of stock items from the same list. checks.js, daily-inv.js, vault.js: renamed fields.

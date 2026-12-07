@@ -4,12 +4,12 @@
 
    A shift is opened with a starting cash amount. Every sale made while it is open belongs to it.
    When the shift ends, the report is worked out and saved, like the shift report on a POS receipt:
-     Cash drawer    starting cash + cash payments - cash refunds - cash paid out (cash expenses) = expected cash
+     Cash drawer    starting cash + cash payments - cash of corrected orders - cash paid out (cash expenses) = expected cash
                     actual cash (counted) and the difference
-     Sales summary  gross sales, refunds, discounts, net sales, cash, e-wallet
+     Sales summary  gross sales, corrected orders (not counted), discounts, net sales, cash, e-wallet
      Expenses       every expense recorded during the shift
      Cups and lids  how many of each were used by the drinks sold. When the shift is closed they go to OUT on the Bar sheet
-                    of the Inventory app (daily-inv.js). They are worked out again from the sales, so a refund or a deleted
+                    of the Inventory app (daily-inv.js). They are worked out again from the sales, so a correction or a deleted
                     shift changes them too.
 
    Lids: a drink in a hot size uses a black lid. Otherwise the menu section decides: "dome" (round, frappe),
@@ -43,9 +43,27 @@
   var DENOMS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 
   function load(key, dflt) { try { var v = JSON.parse(localStorage.getItem(key)); if (v) return v; } catch (e) {} return dflt; }
+  /* Refunds are now Corrections (no money goes back). Orders and shift reports saved, synced or backed up under the old names are
+     renamed when they are read: ref -> cor, refT -> corT, refShift -> corShift (on an order), refunds -> corrected and
+     cashRefunds -> cashCorrected (on a shift report). Nothing is lost and the numbers do not change. The e-wallet reference number
+     (pays[].ref) is a different thing and keeps its name. */
+  function normSale(s) {
+    if (!s || typeof s !== 'object') return s;
+    if ('ref' in s) { if (s.ref && !s.cor) s.cor = 1; delete s.ref; }
+    if ('refT' in s) { if (s.cor && !s.corT) s.corT = s.refT; delete s.refT; }
+    if ('refShift' in s) { if (s.refShift != null && s.corShift == null) s.corShift = s.refShift; delete s.refShift; }
+    return s;
+  }
+  function normReport(h) {
+    if (!h || typeof h !== 'object') return h;
+    if ('refunds' in h) { if (h.corrected == null) h.corrected = h.refunds; delete h.refunds; }
+    if ('cashRefunds' in h) { if (h.cashCorrected == null) h.cashCorrected = h.cashRefunds; delete h.cashRefunds; }
+    return h;
+  }
+  function normShifts(st) { if (st) { (st.hist || []).forEach(normReport); } return st; }
   var sales = load(SALES_KEY, { sales: [] });
-  if (!Array.isArray(sales.sales)) sales.sales = [];
-  var shifts = load(SHIFTS_KEY, { nextNo: 1, cur: null, hist: [] });
+  if (!Array.isArray(sales.sales)) sales.sales = []; sales.sales.forEach(normSale);
+  var shifts = normShifts(load(SHIFTS_KEY, { nextNo: 1, cur: null, hist: [] }));
   shifts.hist = shifts.hist || []; if (!shifts.nextNo) shifts.nextNo = 1;
   var goneSales = {}, goneShifts = {};      // ids / numbers deleted in this tab, so a merge never brings them back
   // keep orders another tab saved that this tab does not have, then write
@@ -57,14 +75,15 @@
     if (!st || !Array.isArray(st.sales)) return;
     sales.sales.forEach(function (s) { have[s.id] = s; });
     st.sales.forEach(function (s) {
+      normSale(s);
       var m = have[s.id];
       if (!m) { if (!goneSales[s.id]) { sales.sales.push(s); added = true; } }
-      else if (s.ref && !m.ref) { m.ref = s.ref; m.refT = s.refT; if (s.refShift != null) m.refShift = s.refShift; m.inv = s.inv; }
+      else if (s.cor && !m.cor) { m.cor = s.cor; m.corT = s.corT; if (s.corShift != null) m.corShift = s.corShift; m.inv = s.inv; }
     });
     if (added) sales.sales.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
   }
   function mergeShifts() {
-    var st = load(SHIFTS_KEY, null), have = {}, mx = 0;
+    var st = normShifts(load(SHIFTS_KEY, null)), have = {}, mx = 0;
     if (!st) return;
     shifts.hist.forEach(function (h) { have[h.no] = 1; });
     (st.hist || []).forEach(function (h) {
@@ -85,7 +104,7 @@
   // put back orders the vault still has (used by the Data page). Skips orders already here and orders deleted in this tab. Returns how many were added.
   function restoreOrders(list) {
     var have = {}, added = {}, n = 0; sales.sales.forEach(function (x) { have[x.id] = 1; });
-    (list || []).forEach(function (x) { if (x && typeof x.id === 'string' && !have[x.id] && !goneSales[x.id]) { sales.sales.push(x); have[x.id] = 1; added[x.id] = 1; n++; } });
+    (list || []).forEach(function (x) { if (x && typeof x.id === 'string' && !have[x.id] && !goneSales[x.id]) { normSale(x); sales.sales.push(x); have[x.id] = 1; added[x.id] = 1; n++; } });
     if (!n) return 0;
     sales.sales.sort(function (a, b) { return ((a.t || 0) - (b.t || 0)) || ((a.n || 0) - (b.n || 0)); });
     if (saveSales()) return n;
@@ -96,10 +115,10 @@
     rev++;
     if (e.key === SALES_KEY || e.key === null) {
       lastSalesRaw = null;
-      var vs = load(SALES_KEY, { sales: [] }); sales.sales = Array.isArray(vs.sales) ? vs.sales : [];
+      var vs = load(SALES_KEY, { sales: [] }); sales.sales = Array.isArray(vs.sales) ? vs.sales : []; sales.sales.forEach(normSale);
     }
     if (e.key === SHIFTS_KEY || e.key === null) {
-      var vh = load(SHIFTS_KEY, { nextNo: 1, cur: null, hist: [] });
+      var vh = normShifts(load(SHIFTS_KEY, { nextNo: 1, cur: null, hist: [] }));
       shifts.hist = vh.hist || []; shifts.cur = vh.cur || null; shifts.nextNo = vh.nextNo || 1;
     }
   });
@@ -168,6 +187,21 @@
     (list || []).forEach(function (l) { (isDrink(l) ? drinks : food).push(l); });
     return { food: food, drinks: drinks };
   }
+  /* Lines grouped by menu section, in the order of the sections on the menu (what the cashier sees in the POS and on the receipt).
+     Each group is { name, lines, ix } where ix are the positions of the lines in the list you gave (the POS needs them).
+     A line whose section was deleted keeps the section name saved on it (cn). Lines with no section (extras) come last, under Extras. */
+  function groupLines(list) {
+    var cats = D.getMenu().categories, rank = {}, groups = [], by = {};
+    cats.forEach(function (c, i) { rank[c.id] = i; });
+    (list || []).forEach(function (l, i) {
+      var cid = l.cat || (l.itemId && D.item(l.itemId) ? D.item(l.itemId).cat : ''), c = cid ? D.cat(cid) : null, name = c ? c.name : (l.cn || (cid ? 'Other' : 'Extras'));
+      var key = c ? 'c:' + c.id : 'n:' + name, g = by[key];
+      if (!g) { g = by[key] = { key: key, name: name, lines: [], ix: [], r: c ? rank[c.id] : (l.cat || l.cn ? 100000 : 200000) }; groups.push(g); }
+      g.lines.push(l); g.ix.push(i);
+    });
+    return groups.map(function (g, n) { g.n = n; return g; }).sort(function (a, b) { return (a.r - b.r) || (a.n - b.n); })
+      .map(function (g) { return { name: g.name, lines: g.lines, ix: g.ix }; });
+  }
   function tagNo(v) { var n = Math.floor(Number(v)); return isFinite(n) && n >= 1 && n <= 999 ? n : 0; }
 
   /* ---------- sales ---------- */
@@ -182,6 +216,8 @@
       var o = { name: l.name, opt: l.opt || '', price: Number(l.price) || 0,
                addons: (l.addons || []).map(function (a) { return a.q ? { n: a.n, p: Number(a.p) || 0, q: a.q, u: Number(a.u) || 0 } : { n: a.n, p: Number(a.p) || 0 }; }),
                note: l.note || '', qty: l.qty, cup: cupName(l.opt), lid: lidName(cat, l.opt), cat: catId || '', itemId: itemId, optIdx: optIdx };
+      if (cat) o.cn = cat.name;                                   // the section name at the time of the sale (for receipts)
+      if (l.sel && l.sel.length) o.sel = l.sel.map(function (x) { return { g: String(x.g || ''), v: String(x.v || '') }; });   // the section's option choices, e.g. Type: Iced
       var da = pay.lineDisc ? Number(pay.lineDisc[li]) || 0 : 0;      // the discount chosen on this line (pesos)
       if (da > 0 && l.ld) { o.disc = da; o.dk = l.ld.kind; o.dv = Number(l.ld.value) || 0; o.dn = l.ld.name || ''; if (l.ld.id) o.di = l.ld.id; if (l.ld.reason) o.dr = l.ld.reason; }
       return o;
@@ -201,7 +237,7 @@
     var sale = { id: D.uid('sale'), type: pay.type === 'take' ? 'take' : 'dine', emp: cur ? cur.openedBy || '' : '', pos: cur && cur.pos ? cur.pos : posName(),
              rno: prefix + seqPeek(prefix), t: Date.now(), shift: cur ? cur.no : null, n: count + 1, lines: lines, gross: gross, disc: disc, net: net,
              pay: nonCash === 0 ? 'cash' : (ca === 0 ? 'ewallet' : 'split'), ca: ca, pays: pays, discs: pay.discs || [],
-             tend: r2(cashTend), change: r2(Math.max(0, cashTend - ca)), ref: 0 };
+             tend: r2(cashTend), change: r2(Math.max(0, cashTend - ca)), cor: 0 };
     if (cur && cur.id) sale.sid = cur.id;
     sale.q = nextQ();                                                         // queue number, starts at 1 in each shift
     if (pay.cust) sale.cust = String(pay.cust).trim().slice(0, 40);
@@ -262,18 +298,21 @@
   /* kept for the shift page: makes sure the closed shift's cups and lids are on the Inventory sheet (safe to call again) */
   function settleShift(no) { invSync(datesOf(no)); saveSales(); }
   function addSale(s) { sales.sales.push(s); if (saveSales()) { seqCommit(s.rno); return true; } sales.sales = sales.sales.filter(function (x) { return x.id !== s.id; }); return false; }
-  // returnStock (true): the cup and lid were not used, so the sale no longer counts as cups and lids used (s.ret).
-  // Default false: a made drink already used its cup.
-  // A sale of an earlier shift is booked in the shift that is open now (s.refShift).
-  function refund(id, returnStock) {
+  /* Mark an order Corrected. No money is returned: the order stays on file, is marked Corrected and is left out of the sales totals,
+     the cash drawer and the e-wallet totals. The right order (the right payment method, or the changed items) is recorded as a new order.
+     returnStock (true): the cup and lid were not used, so the order no longer counts as cups and lids used (s.ret).
+     Default false: a made drink already used its cup.
+     The POS only offers this for orders of the open shift. An order of an earlier shift that was corrected in the old way is booked in
+     the shift that was open then (s.corShift). */
+  function markCorrected(id, returnStock) {
     mergeSales();
     var s = sales.sales.filter(function (x) { return x.id === id; })[0], cur = shifts.cur;
-    if (!s || s.ref) return false;
-    s.ref = 1; s.refT = Date.now();
-    if (cur && s.shift !== cur.no) s.refShift = cur.no;
+    if (!s || s.cor) return false;
+    s.cor = 1; s.corT = Date.now();
+    if (cur && s.shift !== cur.no) s.corShift = cur.no;
     if (returnStock === true) s.ret = 1;
     if (saveSales()) { if (s.ret) invSync([phDate(s.t)]); return true; }
-    s.ref = 0; delete s.refT; delete s.refShift; delete s.ret; return false;
+    s.cor = 0; delete s.corT; delete s.corShift; delete s.ret; return false;
   }
   /* Delete an order. Only orders of the shift that is still open (a closed shift's report is already fixed). */
   function deleteSale(id) {
@@ -334,7 +373,7 @@
 
   /* ---------- everything by calendar day ---------- */
   function emptyDay(date) {
-    return { date: date, orders: 0, gross: 0, refunds: 0, discounts: 0, net: 0, cash: 0, ewallet: 0, drinks: 0, cups: {}, lids: {},
+    return { date: date, orders: 0, gross: 0, corrected: 0, discounts: 0, net: 0, cash: 0, ewallet: 0, drinks: 0, cups: {}, lids: {},
              expenses: [], expCash: 0, expOnline: 0, counted: 0, online: 0, shifts: [], after: 0 };
   }
   function buildIndex() {
@@ -343,9 +382,9 @@
     sales.sales.forEach(function (s) {
       var x = d(phDate(s.t)); x.orders++; x.gross += s.gross;
       x.discounts += s.disc; x.cash += cashOf(s); x.ewallet += s.net - cashOf(s);
-      if (s.ref) {      // the refund is booked on the day it was made
-        var y = d(phDate(s.refT || s.t));
-        y.refunds += s.gross; y.discounts -= s.disc; y.cash -= cashOf(s); y.ewallet -= s.net - cashOf(s);
+      if (s.cor) {      // the correction is booked on the day it was made
+        var y = d(phDate(s.corT || s.t));
+        y.corrected += s.gross; y.discounts -= s.disc; y.cash -= cashOf(s); y.ewallet -= s.net - cashOf(s);
       }
       s.lines.forEach(function (l) {
         if (l.cup) { x.cups[l.cup] = (x.cups[l.cup] || 0) + l.qty; x.drinks += l.qty; }
@@ -369,8 +408,8 @@
     if (shifts.cur) d(phDate(shifts.cur.openedAt)).shifts.push({ no: shifts.cur.no, open: true, openedAt: shifts.cur.openedAt, closedAt: null, net: null, diff: null, pos: shifts.cur.pos });
     Object.keys(idx).forEach(function (k) {
       var x = idx[k];
-      x.gross = r2(x.gross); x.refunds = r2(x.refunds); x.discounts = r2(x.discounts); x.cash = r2(x.cash); x.ewallet = r2(x.ewallet);
-      x.net = r2(x.gross - x.refunds - x.discounts); x.expCash = r2(x.expCash); x.expOnline = r2(x.expOnline);
+      x.gross = r2(x.gross); x.corrected = r2(x.corrected); x.discounts = r2(x.discounts); x.cash = r2(x.cash); x.ewallet = r2(x.ewallet);
+      x.net = r2(x.gross - x.corrected - x.discounts); x.expCash = r2(x.expCash); x.expOnline = r2(x.expOnline);
       x.after = r2(x.net - x.expCash - x.expOnline);
     });
     return idx;
@@ -400,13 +439,13 @@
   function report(sh, opts) {
     opts = opts || {};
     var upto = opts.closedAt || Date.now(), ss = salesOf(sh.no);
-    var gross = 0, refunds = 0, disc = 0, cashPay = 0, cashRef = 0, salesCash = 0, ewallet = 0, drinks = 0, cups = {}, lids = {};
+    var gross = 0, corrected = 0, disc = 0, cashPay = 0, cashCor = 0, salesCash = 0, ewallet = 0, drinks = 0, cups = {}, lids = {};
     var useById = {}, stockUsed = [], stockItems = D.getInventory().items || [];
     ss.forEach(function (s) {
       gross += s.gross;
       cashPay += cashOf(s);
-      // refunded in this shift (or before refShift existed) counts here; one refunded in a later shift stays a normal sale here
-      if (s.ref && (s.refShift == null || s.refShift === sh.no)) { refunds += s.gross; cashRef += cashOf(s); }
+      // corrected in this shift (or before corShift existed) counts here; one corrected in a later shift stays a normal sale here
+      if (s.cor && (s.corShift == null || s.corShift === sh.no)) { corrected += s.gross; cashCor += cashOf(s); }
       else { disc += s.disc; salesCash += cashOf(s); ewallet += s.net - cashOf(s); }
       s.lines.forEach(function (l) {
         if (l.cup) { cups[l.cup] = (cups[l.cup] || 0) + l.qty; drinks += l.qty; }
@@ -414,10 +453,10 @@
       });
       Object.keys(s.inv || {}).forEach(function (id) { useById[id] = (useById[id] || 0) + s.inv[id]; });
     });
-    // orders of an earlier shift that were refunded during this one: the money goes out of this shift's drawer
+    // orders of an earlier shift that were corrected during this one (the old way): they come off this shift
     sales.sales.forEach(function (s) {
-      if (!s.ref || s.shift === sh.no || s.refShift !== sh.no) return;
-      refunds += s.gross; cashRef += cashOf(s); disc -= s.disc; salesCash -= cashOf(s); ewallet -= s.net - cashOf(s);
+      if (!s.cor || s.shift === sh.no || s.corShift !== sh.no) return;
+      corrected += s.gross; cashCor += cashOf(s); disc -= s.disc; salesCash -= cashOf(s); ewallet -= s.net - cashOf(s);
     });
     Object.keys(useById).forEach(function (id) {
       var it = stockItems.filter(function (i) { return i.id === id; })[0];
@@ -435,20 +474,20 @@
       if (s.pays && s.pays.length) s.pays.forEach(function (x) { bump(x.id, x.name, x.amt); });
       else bump('ewallet', 'E-wallet', s.net - c);
     }
-    ss.forEach(function (s) { if (!(s.ref && (s.refShift == null || s.refShift === sh.no))) addM(s, 1); });
-    sales.sales.forEach(function (s) { if (s.ref && s.shift !== sh.no && s.refShift === sh.no) addM(s, -1); });
+    ss.forEach(function (s) { if (!(s.cor && (s.corShift == null || s.corShift === sh.no))) addM(s, 1); });
+    sales.sales.forEach(function (s) { if (s.cor && s.shift !== sh.no && s.corShift === sh.no) addM(s, -1); });
     var byMethod = byOrder.map(function (id) { return { id: id, name: byM[id].name, amt: r2(byM[id].amt) }; });
     var ex = expensesBetween(sh.openedAt, upto), paidOut = 0, expCash = 0, expOnline = 0;
     ex.forEach(function (e) { if (e.src === 'cash') { expCash += e.amt; paidOut += e.amt; } else expOnline += e.amt; });
-    var expected = r2(sh.startCash + cashPay - cashRef - paidOut);
+    var expected = r2(sh.startCash + cashPay - cashCor - paidOut);
     var actual = opts.actual === undefined || opts.actual === null || opts.actual === '' ? null : r2(opts.actual);
     return {
       no: sh.no, store: STORE, pos: sh.pos || posName(), openedAt: sh.openedAt, openedBy: sh.openedBy || '',
       closedAt: opts.closedAt || null, closedBy: opts.closedBy || '', startCash: r2(sh.startCash),
-      cashPayments: r2(cashPay), cashRefunds: r2(cashRef), paidOut: r2(paidOut), expected: expected, actual: actual,
+      cashPayments: r2(cashPay), cashCorrected: r2(cashCor), paidOut: r2(paidOut), expected: expected, actual: actual,
       diff: actual === null ? null : r2(actual - expected),
-      excess: actual === null ? null : r2(actual - sh.startCash), cashSales: r2(cashPay - cashRef),
-      gross: r2(gross), refunds: r2(refunds), discounts: r2(disc), net: r2(gross - refunds - disc), cash: r2(salesCash), ewallet: r2(ewallet), orders: ss.length,
+      excess: actual === null ? null : r2(actual - sh.startCash), cashSales: r2(cashPay - cashCor),
+      gross: r2(gross), corrected: r2(corrected), discounts: r2(disc), net: r2(gross - corrected - disc), cash: r2(salesCash), ewallet: r2(ewallet), orders: ss.length,
       expenses: ex, expCash: r2(expCash), expOnline: r2(expOnline), byMethod: byMethod, drinks: drinks, cups: cups, lids: lids, stockUsed: stockUsed
     };
   }
@@ -460,7 +499,7 @@
     return r;
   }
 
-  /* One modal for confirms and the refund box (styles: .mdl in app.css). Resolves { ok, stock, reason }.
+  /* One modal for confirms and the correction box (styles: .mdl in app.css). Resolves { ok, stock, reason }.
      o: title, detail, reasons (drop-down list), check (label of a tick box), ok, cancel, danger */
   function modal(o) {
     o = o || {};
@@ -485,11 +524,11 @@
   }
   // yes / no question: resolves true or false
   function ask(msg, okLabel, title) { return modal({ title: title || 'Please confirm', detail: msg, ok: okLabel || 'OK', danger: /^Delete/.test(okLabel || '') }).then(function (r) { return r.ok; }); }
-  /* Refund box: why, and whether the cups and lids go back in stock. Resolves { ok, stock, reason }. */
-  var REFUND_WHY = [];
-  function refundPrompt(o) {
+  /* Correction box: why, and whether the cups and lids go back in stock. Resolves { ok, stock, reason }. */
+  var CORRECT_WHY = ['Wrong payment method', 'Order changed', 'Other'];
+  function correctPrompt(o) {
     o = o || {};
-    return modal({ title: o.title || 'Refund', detail: o.detail, reasons: REFUND_WHY, check: 'Return cups/lids to stock?', ok: 'Refund', danger: true });
+    return modal({ title: o.title || 'Correct order', detail: o.detail, reasons: CORRECT_WHY, check: o.noStock ? '' : 'Return cups/lids to stock?', ok: o.ok || 'Mark corrected', danger: true });
   }
 
   /* ---------- receipts (p is the printer's line builder) ---------- */
@@ -507,7 +546,7 @@
     p.rule(); p.center('Cash drawer'); p.rule();
     p.row('Starting cash', num(r.startCash));
     p.row('Cash payments', num(r.cashPayments));
-    p.row('Cash refunds', num(r.cashRefunds));
+    p.row('Corrected, not counted', '-' + num(r.cashCorrected));
     p.row('Paid out (expenses)', num(r.paidOut));
     p.row('Expected cash amount', num(r.expected));
     p.row('Actual cash amount', r.actual === null ? '-' : num(r.actual));
@@ -515,7 +554,7 @@
     p.rule(); p.center('Sales summary'); p.rule();
     p.row('Orders', String(r.orders));
     p.row('Gross sales', num(r.gross), { b: true });
-    p.row('Refunds', num(r.refunds));
+    p.row('Corrected orders', num(r.corrected));
     p.row('Discounts', num(r.discounts));
     p.row('Net sales', num(r.net), { b: true });
     p.row('Cash', num(r.cash));
@@ -563,11 +602,12 @@
   }
   // items: name and line total, then qty x price, then size, add-ons and note
   function slipLines(p, all) {
-    var sp = splitLines(all);
-    if (sp.food.length && sp.drinks.length) {          // both: food first, a dashed line, then drinks
-      p.text('FOOD', { b: true }); slipRows(p, sp.food);
-      p.rule('-');
-      p.text('DRINKS', { b: true }); slipRows(p, sp.drinks);
+    var gs = groupLines(all);
+    if (gs.length > 1) {                                 // more than one section: a heading for each and a dashed line between them
+      gs.forEach(function (g, i) {
+        if (i) p.rule('-');
+        p.text(String(g.name).toUpperCase(), { b: true }); slipRows(p, g.lines);
+      });
     } else slipRows(p, all);
   }
   function slipRows(p, lines) {
@@ -576,7 +616,7 @@
       p.row(l.name, num(unit * l.qty));
       p.text(l.qty + ' x \u20b1' + num(unit), { indent: '' });
       if (l.disc) p.row('  ' + (l.dn || 'Discount') + (l.dk === 'pct' && l.dn && !/%/.test(l.dn) ? ' ' + l.dv + '%' : ''), '-' + num(l.disc));
-      var extra = []; if (l.opt) extra.push(l.opt); (l.addons || []).forEach(function (a) { extra.push('+ ' + a.n); });
+      var extra = []; if (l.opt) extra.push(l.opt); (l.sel || []).forEach(function (x) { if (x.v) extra.push(x.v); }); (l.addons || []).forEach(function (a) { extra.push('+ ' + a.n); });
       extra.forEach(function (x) { p.text('  ' + x, { indent: '    ' }); });
       if (l.note) p.text('  Note: ' + l.note, { indent: '    ' });
     });
@@ -610,7 +650,7 @@
     if (s.pays && s.pays.length) s.pays.forEach(function (x) { p.row(x.name, num(x.amt)); if (x.ref) p.text('  Ref: ' + x.ref, { indent: '    ' }); });
     else if (s.pay === 'ewallet') p.row('E-wallet', num(s.tend));
     if (cashOf(s) > 0 || (!s.pays && s.pay === 'cash')) { p.row('Cash', num(s.tend)); p.row('Change', num(s.change)); }
-    if (s.ref) p.center('REFUNDED', { b: true });
+    if (s.cor) p.center('CORRECTED - NOT COUNTED', { b: true });
     slipFoot(p, fmtDT(s.t), s.rno || '#' + (sales.sales.indexOf(s) + 1));
   }
   // order slip printed before payment, from the POS cart
@@ -627,10 +667,10 @@
 
   window.MBShift = {
     num: num, sg: sg, fmtDT: fmtDT, fmtTime: fmtTime, phDate: phDate, r2: r2, restoreOrders: restoreOrders, cupName: cupName, lidName: lidName,
-    sales: function () { return sales.sales; }, salesOf: salesOf, makeSale: makeSale, cashOf: cashOf, addSale: addSale, refund: refund, deleteSale: deleteSale, deleteShift: deleteShift, renumber: renumber, syncWarning: syncWarning,
+    sales: function () { return sales.sales; }, salesOf: salesOf, makeSale: makeSale, cashOf: cashOf, addSale: addSale, markCorrected: markCorrected, deleteSale: deleteSale, deleteShift: deleteShift, renumber: renumber, syncWarning: syncWarning,
     shifts: function () { return shifts; }, saveShifts: saveShifts, index: cachedIndex, day: day, month: month, settleShift: settleShift, current: current, start: start, close: close, report: report, lastActual: lastActual,
     lastStart: lastStart, saveSales: saveSales, posName: posName, setPosName: setPosName, lastUser: lastUser, countedCash: countedCash, expensesBetween: expensesBetween,
-    isDrink: isDrink, splitLines: splitLines, tagNo: tagNo,
-    reportReceipt: reportReceipt, saleReceipt: saleReceipt, orderReceipt: orderReceipt, typeText: typeText, cafe: cafe, nextQ: nextQ, refundPrompt: refundPrompt, modal: modal, ask: ask
+    isDrink: isDrink, splitLines: splitLines, groupLines: groupLines, tagNo: tagNo,
+    reportReceipt: reportReceipt, saleReceipt: saleReceipt, orderReceipt: orderReceipt, typeText: typeText, cafe: cafe, nextQ: nextQ, correctPrompt: correctPrompt, modal: modal, ask: ask
   };
 })();

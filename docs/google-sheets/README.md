@@ -27,9 +27,9 @@ To fill the sheet with orders from before today, press **Send past orders**.
 ## What the sheet looks like
 
 One row per item. The order totals (gross, discount, net, payment, discounts used) are on the **first row of each order only**, so a sum of the column is never counted twice. The columns are:
-Order ID, Order no., Date, Time, Shift, POS, Cashier, Type, Customer, Beeper, Table, Line, Item, Size, Add-ons, Note, Qty, Unit price, Line discount, Line total, Order gross, Order discount, Order net, Payment, Discounts used, Status, Refunded at, Owner order.
+Order ID, Order no., Date, Time, Shift, POS, Cashier, Type, Customer, Beeper, Table, Line, Item, Size, Add-ons, Note, Qty, Unit price, Line discount, Line total, Order gross, Order discount, Order net, Payment, Discounts used, Status, Corrected at, Owner order.
 
-- **Status** is Paid, Refunded or Deleted. A refund sends the order again and the rows are replaced. A deleted order keeps its rows and says Deleted.
+- **Status** is Paid, Corrected or Deleted. A correction sends the order again and the rows are replaced. Choices from the menu section (for example Iced) are listed first in the Add-ons column. A deleted order keeps its rows and says Deleted.
 - Do not rename the **Status** header or move column A (Order ID); the script needs both.
 - Sending twice never doubles anything. The script replaces the rows of an order it already has.
 - A Google Sheet holds 10 million cells. With 28 columns that is hundreds of thousands of rows. Start a new sheet each year if you want to stay far from that.

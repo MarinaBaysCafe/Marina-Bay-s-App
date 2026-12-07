@@ -24,7 +24,7 @@ var T0 = Date.UTC(2026, 11, 3, 16, 30);      // 4 Dec 2026, 00:30 in Manila
 function sale(id, extra) {
   return Object.assign({ id: id, rno: '#1-001', n: 1, t: T0, shift: 7, type: 'take', emp: 'Ana', pos: 'POS 1', cust: 'Ben', bp: 3, tb: 0,
     lines: [{ name: 'Latte', opt: '16 oz', price: 120, addons: [{ n: 'Oat milk', p: 20 }], note: 'less ice', qty: 2 }, { name: 'Muffin', opt: '', price: 60, addons: [], note: '', qty: 1, disc: 10, dn: 'PWD' }],
-    gross: 340, disc: 10, net: 330, pay: 'split', ca: 230, pays: [{ id: 'gcash', name: 'GCash', amt: 100, ref: 'R1' }], discs: [{ name: 'PWD', item: 'Muffin' }], tend: 250, change: 20, ref: 0 }, extra || {});
+    gross: 340, disc: 10, net: 330, pay: 'split', ca: 230, pays: [{ id: 'gcash', name: 'GCash', amt: 100, ref: 'R1' }], discs: [{ name: 'PWD', item: 'Muffin' }], tend: 250, change: 20, cor: 0 }, extra || {});
 }
 function cfgOn(b) { b.H.configure({ url: URL_OK, token: 'secret', on: true }); }
 var NOW = Date.now();
@@ -40,10 +40,10 @@ function tick() { return new Promise(function (r) { setImmediate(r); }); }
   ok(r[0][col('Order net')] === 330 && r[1][col('Order net')] === '' && r[1][col('Order gross')] === '' && r[1][col('Payment')] === '', 'order totals are on the first row only, so a column sum never counts an order twice');
   ok(r[0][col('Payment')] === 'Cash 230.00 + GCash 100.00 (ref R1)' && r[0][col('Discounts used')] === 'PWD (Muffin)', 'payment split and discounts used are written out');
   ok(r[0][col('Type')] === 'Take out' && r[0][col('Cashier')] === 'Ana' && r[0][col('Beeper')] === 3 && r[0][col('Status')] === 'Paid' && r[1][col('Status')] === 'Paid', 'type, cashier, beeper and Status Paid on every row');
-  var rf = b.H.rows(sale('s2', { ref: 1, refT: T0 + 3600000, own: 1 }));
-  ok(rf[0][col('Status')] === 'Refunded' && rf[1][col('Status')] === 'Refunded' && rf[0][col('Refunded at')] === '2026-12-04 01:30' && rf[0][col('Owner order')] === 'Yes', 'a refunded order says Refunded on every row, with when, and the owner order is marked');
+  var rf = b.H.rows(sale('s2', { cor: 1, corT: T0 + 3600000, own: 1 }));
+  ok(rf[0][col('Status')] === 'Corrected' && rf[1][col('Status')] === 'Corrected' && rf[0][col('Corrected at')] === '2026-12-04 01:30' && rf[0][col('Owner order')] === 'Yes', 'a corrected order says Corrected on every row, with when, and the owner order is marked');
   ok(b.H.rows(sale('s3', { lines: [] })).length === 1, 'an order with no lines still gets one row');
-  ok(b.H.hash(sale('s1')) === b.H.hash(sale('s1')) && b.H.hash(sale('s1')) !== b.H.hash(sale('s1', { ref: 1 })), 'a refund changes the order fingerprint, so it is sent again');
+  ok(b.H.hash(sale('s1')) === b.H.hash(sale('s1')) && b.H.hash(sale('s1')) !== b.H.hash(sale('s1', { cor: 1 })), 'a correction changes the order fingerprint, so it is sent again');
 
   /* ---- not set up: nothing is sent ---- */
   b = browser([sale('a', { t: NOW })]);
@@ -64,10 +64,10 @@ function tick() { return new Promise(function (r) { setImmediate(r); }); }
   ok(b.calls[0].body.orders[0].id === 'a' && b.calls[0].body.orders[0].rows.length === 2 && b.calls[0].body.header.length === b.H.HEADER.length, 'the order id, its rows and the header go together');
   await b.H.send();
   ok(b.calls.length === 1 && b.H.status().waiting === 0 && b.H.status().last > 0, 'once confirmed it is not sent again');
-  b.S.sales()[0].ref = 1; b.S.sales()[0].refT = NOW;
-  ok(b.H.status().waiting === 1, 'refunding it puts it back in the waiting list');
+  b.S.sales()[0].cor = 1; b.S.sales()[0].corT = NOW;
+  ok(b.H.status().waiting === 1, 'correcting it puts it back in the waiting list');
   await b.H.send();
-  ok(b.calls.length === 2 && b.calls[1].body.orders[0].rows[0][col('Status')] === 'Refunded', 'the refund is sent as Status Refunded');
+  ok(b.calls.length === 2 && b.calls[1].body.orders[0].rows[0][col('Status')] === 'Corrected', 'the correction is sent as Status Corrected');
   res = await b.H.sendAll();
   ok(res.sent === 1 && b.calls[2].body.orders[0].id === 'old', 'Send past orders sends the older one too');
 
@@ -125,10 +125,10 @@ function tick() { return new Promise(function (r) { setImmediate(r); }); }
   var HDR = b.H.HEADER, g = sheetEnv('secret'), A = b.H.rows(sale('A')), B = b.H.rows(sale('B', { n: 2 }));
   var out = g.post({ token: 'secret', action: 'orders', header: HDR, orders: [{ id: 'A', rows: A }, { id: 'B', rows: B }], deleted: [] });
   ok(out.ok && g.data.length === 5 && g.data[0][0] === 'Order ID' && g.data[1][0] === 'A' && g.data[4][0] === 'B', 'the script writes the header once, then one row per item (1 header + 4 rows)');
-  var A2 = b.H.rows(sale('A', { ref: 1, lines: [sale('A').lines[0]] }));
+  var A2 = b.H.rows(sale('A', { cor: 1, lines: [sale('A').lines[0]] }));
   g.post({ token: 'secret', action: 'orders', header: HDR, orders: [{ id: 'A', rows: A2 }], deleted: [] });
   var ids = g.data.slice(1).map(function (r) { return r[0]; }).join(','), sc = HDR.indexOf('Status');
-  ok(ids === 'B,B,A' && g.data[3][sc] === 'Refunded', 'sending an order again replaces its rows (2 became 1), nothing is doubled');
+  ok(ids === 'B,B,A' && g.data[3][sc] === 'Corrected', 'sending an order again replaces its rows (2 became 1), nothing is doubled');
   g.post({ token: 'secret', action: 'orders', header: HDR, orders: [{ id: 'A', rows: A2 }], deleted: [] });
   ok(g.data.length === 4, 'sending the same order twice leaves the sheet the same size');
   var C = b.H.rows(sale('C', { n: 3 })), D2 = b.H.rows(sale('D', { n: 4 }));

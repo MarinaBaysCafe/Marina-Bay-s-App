@@ -29,11 +29,11 @@ test('every saved order is also in the vault', async function () {
   var i = await MBVault.info(ids(S)); eq([i.kept, i.missing, i.deleted], [2, 0, 0]);
   var all = await MBVault.exportAll(); eq(all.sales.map(function (x) { return x.id; }).sort(), [a.id, b.id].sort());
 });
-test('a refund is copied to the vault', async function () {
+test('a correction is copied to the vault', async function () {
   var S = boot(); S.start(500, 'Ana'); var a = sell(S); await MBVault.idle();
-  eq(S.refund(a.id), true); await MBVault.idle();
+  eq(S.markCorrected(a.id), true); await MBVault.idle();
   var got = (await MBVault.exportAll()).sales.filter(function (x) { return x.id === a.id; })[0];
-  eq(!!got && !!got.ref, true);
+  eq(!!got && !!got.cor, true);
 });
 test('browser storage cleared: the vault still has the orders and restore puts them back', async function () {
   var S = boot(); S.start(500, 'Ana'); var a = sell(S), b = sell(S); await MBVault.idle();

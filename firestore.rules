@@ -7,14 +7,14 @@
 //            Owners can add and remove staff and can do everything a manager can.
 //   manager  Can read and write all cafe data, edit the menu, settings and recipes, and publish the public menu.
 //   cashier  Can read all cafe data and write the daily work only: sales, shifts, money counts, daily stock, stock log, inventory
-//            and expenses. A cashier cannot change the menu, settings or recipes, and cannot publish the public menu.
+//            expenses and which items are out of stock. A cashier cannot change the menu, settings or recipes, and cannot publish the public menu.
 //
 // How to add staff (owner only): Firebase console > Firestore > Data > start collection "staff". The document ID is the person's
 // Google email in lowercase, for example  anna@gmail.com . Add a field  role  (string) with the value  manager  or  cashier .
 // To remove a person, delete that document. Their phone stops syncing at once. The app on their phone keeps its own saved data.
 //
 // What these rules cannot do: each record is saved as one text field (v), so the rules cannot see inside an order. They cannot tell a
-// refund from a normal edit. Refunds, deletes, corrections and manual discounts are protected on the device by the Manager PIN
+// correction from a normal edit. Corrections, deletes and manual discounts are protected on the device by the Manager PIN
 // (Security app). A record is never deleted from the cloud; a deleted record is only marked (d = 1).
 rules_version = '2';
 service cloud.firestore {
@@ -49,10 +49,10 @@ service cloud.firestore {
     // All synced lists, and the ones a cashier may write (the rest are manager only).
     function names() {
       return ['sync_menu', 'sync_inventory', 'sync_recipes', 'sync_counter', 'sync_sales',
-              'sync_shifts', 'sync_config', 'sync_invlog', 'sync_dailyinv', 'sync_expenses'];
+              'sync_shifts', 'sync_config', 'sync_invlog', 'sync_dailyinv', 'sync_expenses', 'sync_avail'];
     }
     function cashierWrites() {
-      return ['sync_sales', 'sync_shifts', 'sync_counter', 'sync_dailyinv', 'sync_invlog', 'sync_inventory', 'sync_expenses'];
+      return ['sync_sales', 'sync_shifts', 'sync_counter', 'sync_dailyinv', 'sync_invlog', 'sync_inventory', 'sync_expenses', 'sync_avail'];
     }
     function validDoc() {
       let d = request.resource.data;

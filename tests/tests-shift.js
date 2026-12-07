@@ -105,11 +105,11 @@ test('a second shift the same day adds to the same total (worked out from the sa
   eq(outOf('16oz dabba'), ['4', '4']);
   S.settleShift(2); eq(outOf('16oz dabba'), ['4', '4']);   // calling again changes nothing
 });
-test('refund keeps the cups used; refund with "return" takes them off again', function () {
+test('a correction keeps the cups used; a correction with "return" takes them off again', function () {
   var S = boot(); S.start(500, 'Ana'); var a = sell(S), b = sell(S); S.close('Ana', 700);
   eq(outOf('16oz dabba'), ['2', '2']);
-  eq(S.refund(a.id), true); eq(outOf('16oz dabba'), ['2', '2']);
-  eq(S.refund(b.id, true), true); eq([outOf('16oz dabba'), outOf('Flat lids')], [['1', '1'], ['1', '1']]);
+  eq(S.markCorrected(a.id), true); eq(outOf('16oz dabba'), ['2', '2']);
+  eq(S.markCorrected(b.id, true), true); eq([outOf('16oz dabba'), outOf('Flat lids')], [['1', '1'], ['1', '1']]);
 });
 test('a number typed over OUT stays, and the sales number is kept beside it', function () {
   var S = boot(); S.start(500, 'Ana'); sell(S); sell(S); sell(S); S.close('Ana', 700);

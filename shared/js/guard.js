@@ -1,16 +1,16 @@
 /* Copyright (c) 2026 Marina Bay's Cafe. All rights reserved.
-   Approval and activity log for risky actions (refund, delete, correct, manual discount).
+   Approval and activity log for risky actions (delete, correct, mark corrected, manual discount).
    - MBGuard.ask({title, detail}) asks for the PIN (and an optional reason). If no PIN is set, it lets the action through.
    - MBGuard.log(action, detail, reason) writes a line to the activity log (kept on this phone, last 500 lines).
-   Refund, delete, correct and manual discount ask for the manager PIN when one is set (Security app). With no manager PIN they use the lock PIN.
+   Delete, correct, mark corrected and manual discount ask for the manager PIN when one is set (Security app). With no manager PIN they use the lock PIN.
    The log records the cashier of the open shift and the POS name, and marks the lines that a manager PIN approved. */
 (function () {
   var KEY = 'marinabays_audit_v1', MAX = 500, fails = 0, lockUntil = 0;
   function load() { try { var v = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(v)) return v; } catch (e) {} return []; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var lastMgrAt = 0;      // when a manager PIN was last accepted, so the next log line says so
-  // refund, delete, correct and manual discount need the manager PIN, when one is set. Other asks use the lock PIN.
-  function needsManager(o) { o = o || {}; return o.manager === true || (o.manager !== false && /^(refund|delete|correct|manual discount)\b/i.test(String(o.title || ''))); }
+  // delete, correct, mark corrected and manual discount need the manager PIN, when one is set. Other asks use the lock PIN.
+  function needsManager(o) { o = o || {}; return o.manager === true || (o.manager !== false && /^(delete|correct|mark\b.*\bcorrected|manual discount)\b/i.test(String(o.title || ''))); }
   function log(action, detail, reason) {
     var by = '', pos = '';
     try {
