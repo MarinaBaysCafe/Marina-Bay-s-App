@@ -19,3 +19,5 @@ Roles (3 December 2026): this page is now for the owner and managers. A cashier 
 Google Sheets (3 December 2026): new Google Sheets section on this page (managers only): Web app URL, Secret code, a Send orders switch, and the buttons Save, Test connection, Send now and Send past orders, with a line that says how many orders are waiting, when the last one went, and the last problem. The address and code are kept on this phone under mbsheets_* so they are not in backups and not in cloud sync. To set up a cashier phone, a manager unlocks it with the Manager PIN and opens this page. Setup steps for Google are in docs/google-sheets/README.md.
 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only.
+
+POS update (7 December 2026): backups include the out of stock list (marinabays_avail_v1) like every other marinabays_ key. Old backups with the old refund names are renamed when they are loaded.

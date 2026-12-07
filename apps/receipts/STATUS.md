@@ -15,3 +15,5 @@ Roles (3 December 2026): this page stays open to cashiers. It loads roles.js so 
 Google Sheets (3 December 2026): loads shared/js/sheets.js, so a phone set up for it sends its orders to the sheet in the background. Nothing on this screen changes. When an order is deleted here, the sheet row is marked Deleted.
 
 Look (3 December 2026): same header as every page, with a Home button instead of a back arrow. The header line reads Receipts and how many are saved on this phone. The filter chips wrap.
+
+POS update (7 December 2026): Refund is replaced by Corrected: the Status filter, badge, summary line ("N corrected (not counted)"), trail, CSV and the order actions. The order sheet offers Correct and re-record and Mark corrected only for orders of the open shift, and says so for the others. Both ask for a reason and the Manager PIN.

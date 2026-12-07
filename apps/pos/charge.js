@@ -284,7 +284,7 @@
         if (!S.addSale(sale)) { D.toast('Could not save the sale. The phone storage is full. The order is still here. Save a backup in Data and free some space.'); return; }
         if (manual) MBGuard.log('Manual discount', (sale.rno || 'Order ' + sale.n) + ' · discount ' + money(n.d) + ' of ' + money(n.gross), why);
         sale.lines.forEach(function (l) { if (l.disc && !l.di) MBGuard.log('Manual discount', (sale.rno || 'Order ' + sale.n) + ' · ' + l.name + ' · -' + money(l.disc), l.dr || ''); });
-        if (fixing && !S.refund(fixing.id, true)) D.toast('New order saved, but the old one could not be refunded. Refund it in Orders.');
+        if (fixing && !S.markCorrected(fixing.id, true)) D.toast('New order saved, but the old one could not be marked corrected. Mark it corrected in Orders.');
         lastSale = sale; ctx.finishOrder(); storageNudge();
         ctx.setMode('done'); renderDone();
         var cash = S.cashOf(sale) > 0;

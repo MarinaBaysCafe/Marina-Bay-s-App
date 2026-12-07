@@ -13,3 +13,5 @@ The PIN lock is on this page. The PIN is checked on the phone only, and there ar
 Roles (3 December 2026): this page is now for the owner and managers. A cashier phone sees a "Managers only" screen with a Back to home button, and a Manager PIN button when a Manager PIN is set (it opens the page for 10 minutes). It is the same for a phone signed in with an account that is not on the staff list. Phones that never signed in are not limited. See shared/STATUS.md for how roles work. The quick links under each day (Money counter, Expenses, Shift, POS, Print or copy this day) are now buttons.
 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home and Analytics.
+
+POS update (7 December 2026): the sales rows say Corrected orders.

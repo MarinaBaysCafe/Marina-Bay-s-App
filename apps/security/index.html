@@ -73,7 +73,7 @@
       <div class="actions"><button class="primary" id="changeBtn">Change PIN</button></div>
 
       <div class="sect">Manager PIN</div>
-      <p class="sub-note">A second PIN that only the manager knows. Refund, delete, correct and manual discount ask for it instead of the lock PIN, so a cashier who knows the lock PIN cannot approve them. The Activity log marks every line it approved.</p>
+      <p class="sub-note">A second PIN that only the manager knows. Delete, correct, mark corrected and manual discount ask for it instead of the lock PIN, so a cashier who knows the lock PIN cannot approve them. The Activity log marks every line it approved.</p>
       <div id="mgrOff">
         <div class="frow"><label for="mgrAuth">Lock PIN</label><input class="field pin-field" id="mgrAuth" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>
         <div class="frow"><label for="mgrNew">Manager PIN</label><input class="field pin-field" id="mgrNew" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="4 to 6 digits, not the lock PIN"></div>
@@ -100,11 +100,11 @@
 
     <div class="sect">What the PIN does</div>
     <div class="about">
-      <p>It stops a person who picks up this phone or tablet from opening the apps. It also asks for the PIN before a refund, a delete, a correction or a manual discount.</p>
+      <p>It stops a person who picks up this phone or tablet from opening the apps. It also asks for the PIN before a delete, a correction or a manual discount.</p>
     </div>
     <div class="sect">What the PIN does not do</div>
     <div class="about">
-      <p><b>The lock PIN is one PIN for everyone who uses the device.</b> The app cannot tell who typed it. Set a manager PIN, known only to the manager, so refunds, deletes, corrections and manual discounts need a second PIN. The Activity log shows the cashier of the open shift, and marks the lines a manager PIN approved.</p>
+      <p><b>The lock PIN is one PIN for everyone who uses the device.</b> The app cannot tell who typed it. Set a manager PIN, known only to the manager, so deletes, corrections and manual discounts need a second PIN. The Activity log shows the cashier of the open shift, and marks the lines a manager PIN approved.</p>
       <p><b>It does not hide or lock the records.</b> Sales, expenses and the menu are saved in this browser as plain text. Someone who knows how to use the browser's developer tools, or who can open the browser's settings, can read or change them without the PIN.</p>
       <p><b>Clearing the browser's site data removes the PIN</b> together with the records. The apps then open with no lock.</p>
       <p><b>It lives on this device only.</b> Each phone has its own PIN. Cloud sync does not carry it. A backup file does not contain it either, but a normal backup file holds all your sales in readable text, so keep it private. In Data you can save a locked backup with a password instead.</p>
@@ -181,7 +181,7 @@
     catch (e) { msg('mgrChMsg', e.message || 'Could not change the manager PIN.'); }
   };
   $('mgrRemove').onclick = async function () {
-    if (!confirm('Turn off the manager PIN? Refunds and deletes will use the lock PIN again.')) return;
+    if (!confirm('Turn off the manager PIN? Corrections and deletes will use the lock PIN again.')) return;
     if (!(await S.removeManagerPin($('mgrRm').value))) { msg('mgrRmMsg', 'That PIN or recovery code is not right.'); return; }
     $('mgrRm').value = ''; msg('mgrRmMsg', ''); paint(); D.toast('Manager PIN is off');
   };

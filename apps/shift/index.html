@@ -98,11 +98,11 @@
   function row(l, v, strong, sub) { return '<div class="rrow' + (strong ? ' strong' : '') + '"><span>' + esc(l) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="num">' + esc(v) + '</span></div>'; }
   function reportHtml(r) {
     var h = '<div class="sect">Cash drawer</div>' +
-      row('Starting cash', N(r.startCash)) + row('Cash payments', N(r.cashPayments)) + row('Cash refunds', N(r.cashRefunds)) +
+      row('Starting cash', N(r.startCash)) + row('Cash payments', N(r.cashPayments)) + row('Corrected, not counted', '-' + N(r.cashCorrected)) +
       row('Paid out (cash expenses)', N(r.paidOut)) + row('Expected cash amount', N(r.expected), 1);
     if (r.actual !== null) h += row('Actual cash amount', N(r.actual)) + row('Extra over starting cash', N(r.actual - r.startCash), 0, 'Should match cash sales less cash paid out') + '<div class="rrow strong"><span>Difference</span><span class="num ' + (r.diff < 0 ? 'neg' : r.diff > 0 ? 'pos' : '') + '">' + S.sg(r.diff) + '</span></div>';
     h += '<div class="sect">Sales summary</div>' +
-      row('Orders', String(r.orders)) + row('Gross sales', N(r.gross), 1) + row('Refunds', N(r.refunds)) + row('Discounts', N(r.discounts)) +
+      row('Orders', String(r.orders)) + row('Gross sales', N(r.gross), 1) + row('Corrected orders', N(r.corrected)) + row('Discounts', N(r.discounts)) +
       row('Net sales', N(r.net), 1) + row('Cash', N(r.cash)) + row('E-wallet', N(r.ewallet));
     if (r.byMethod && r.byMethod.length) h += '<div class="sect">By payment method</div>' + r.byMethod.map(function (m) { return row(m.name, N(m.amt)); }).join('');
     h += '<div class="sect">Expenses</div>';
@@ -211,18 +211,18 @@
       if (id === 'enPrint') await printReport(r);
       // one tap saves a backup file of everything, so a lost phone does not lose the day
       if (await S.ask('Save a backup file of everything now? It is one file. Keep it on the phone or send it to yourself.', 'Save backup', 'Shift ' + r.no + ' ended')) { MBBackup.save(); D.toast('Backup saved'); }
-    } else if (id === 'saleRefund') {
+    } else if (id === 'saleCor') {
       var rs = S.sales().filter(function (x) { return x.id === saleId; })[0];
-      var rp = rs ? await S.refundPrompt({ title: 'Refund order ' + rs.n, detail: N(rs.net) + ' will be counted as money returned in this shift report.' }) : { ok: false };
+      var rp = rs ? await S.correctPrompt({ title: 'Mark order ' + rs.n + ' corrected', detail: N(rs.net) + ' will be left out of the sales totals and the drawer in this shift report. No money is returned. To record the right order again, use Correct and re-record in the POS (Orders).' }) : { ok: false };
       if (rs && rp.ok) {
-        var g1 = await MBGuard.ask({ title: 'Refund order ' + rs.n, detail: N(rs.net) + ' will be counted as money returned.' });
+        var g1 = await MBGuard.ask({ title: 'Mark order ' + rs.n + ' corrected', detail: N(rs.net) + ' will be left out of the sales totals.' });
         if (!g1.ok) return;
-        if (S.refund(saleId, rp.stock)) { MBGuard.log('Refund', (rs.rno || 'Order ' + rs.n) + ' · ' + N(rs.net), [rp.reason, g1.reason].filter(Boolean).join(' · ')); closeSheet(); paintSales(); D.toast('Order refunded'); }
-        else D.toast('Could not refund this order. Storage may be full.');
+        if (S.markCorrected(saleId, rp.stock)) { MBGuard.log('Corrected', (rs.rno || 'Order ' + rs.n) + ' · ' + N(rs.net), [rp.reason, g1.reason].filter(Boolean).join(' · ')); closeSheet(); paintSales(); D.toast('Order marked corrected'); }
+        else D.toast('Could not mark this order corrected. Storage may be full.');
       }
     } else if (id === 'saleDel') {
       var ds = S.sales().filter(function (x) { return x.id === saleId; })[0];
-      if (ds && await S.ask('It is removed from sales and from this shift. If money was given back, use Refund instead.', 'Delete order', 'Delete order ' + ds.n + ' (' + N(ds.net) + ') for good?')) {
+      if (ds && await S.ask('It is removed from sales and from this shift. To keep it on file as Corrected, use Mark corrected instead.', 'Delete order', 'Delete order ' + ds.n + ' (' + N(ds.net) + ') for good?')) {
         var g2 = await MBGuard.ask({ title: 'Delete order ' + ds.n, detail: N(ds.net) + ' will be removed completely.' });
         if (!g2.ok) return;
         var lbl = (ds.rno || 'Order ' + ds.n) + ' · ' + N(ds.net);
@@ -247,7 +247,7 @@
     $('salesBody').innerHTML = '<div class="mini" style="padding-top:12px">Shift ' + esc(cur.no) + ' · ' + list.length + (list.length === 1 ? ' order' : ' orders') + '</div>' +
       (list.map(function (s) {
         return '<button class="prow" data-id="' + esc(s.id) + '"><div class="what"><b>Order ' + esc(s.n) + ' · ' + esc(S.fmtTime(s.t)) +
-          (s.ref ? '<span class="badge warn">Refunded</span>' : '') + '</b><span class="s">' + esc(summary(s)) + '</span></div><div class="r num">' + N(s.net) +
+          (s.cor ? '<span class="badge warn">Corrected</span>' : '') + '</b><span class="s">' + esc(summary(s)) + '</span></div><div class="r num">' + N(s.net) +
           '<span class="s" style="font-size:12px;color:var(--muted)">' + (s.pay === 'cash' ? 'Cash' : s.pay === 'split' ? 'Split' : 'E-wallet') + '</span></div></button>';
       }).join('') || '<div class="empty">No sales yet in this shift.</div>');
   }
@@ -262,8 +262,8 @@
     }).join('');
     if (s.disc) body += row('Discount', '-' + N(s.disc));
     body += row('Total', N(s.net), 1) + ((s.pays || []).map(function (x) { return row(x.name, N(x.amt)); }).join('')) + (S.cashOf(s) > 0 || s.pay === 'cash' ? row('Cash received', N(s.tend)) + row('Change', N(s.change)) : '');
-    $('sheet').innerHTML = '<div class="sh-head"><div class="t"><b>Order ' + esc(s.n) + '</b><span>' + esc(S.fmtDT(s.t)) + (s.type ? ' · ' + S.typeText(s.type) : '') + (s.ref ? ' · Refunded' : '') + '</span></div><button class="icon-btn" data-close aria-label="Close">&times;</button></div>' +
-      '<div class="sh-body">' + body + '</div><div class="sh-foot">' + (s.ref ? '' : '<button class="text-btn danger" id="saleRefund">Refund</button>') + (S.current() && s.shift === S.current().no ? '<button class="text-btn danger" id="saleDel">Delete</button>' : '') + '<button class="primary" id="salePrint">Print receipt</button></div>';
+    $('sheet').innerHTML = '<div class="sh-head"><div class="t"><b>Order ' + esc(s.n) + '</b><span>' + esc(S.fmtDT(s.t)) + (s.type ? ' · ' + S.typeText(s.type) : '') + (s.cor ? ' · Corrected' : '') + '</span></div><button class="icon-btn" data-close aria-label="Close">&times;</button></div>' +
+      '<div class="sh-body">' + body + '</div><div class="sh-foot">' + (!s.cor && S.current() && s.shift === S.current().no ? '<button class="text-btn danger" id="saleCor">Mark corrected</button>' : '') + (S.current() && s.shift === S.current().no ? '<button class="text-btn danger" id="saleDel">Delete</button>' : '') + '<button class="primary" id="salePrint">Print receipt</button></div>';
     openSheet();
   });
 
@@ -305,17 +305,17 @@
   $('posName').onchange = function () { S.setPosName($('posName').value); D.toast('Saved'); };
   function q(s) { return '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"'; }
   $('csvSales').onclick = function () {
-    var lines = ['Date,Time,Shift,Order,Items,Gross,Discount,Net,Payment,Refunded'];
+    var lines = ['Date,Time,Shift,Order,Items,Gross,Discount,Net,Payment,Corrected'];
     S.sales().forEach(function (s) {
-      lines.push([S.phDate(s.t), q(S.fmtTime(s.t)), s.shift == null ? '' : s.shift, s.n, q(summary(s)), s.gross, s.disc, s.net, s.pay === 'cash' ? 'Cash' : s.pay === 'split' ? 'Split' : 'E-wallet', s.ref ? 'yes' : ''].join(','));
+      lines.push([S.phDate(s.t), q(S.fmtTime(s.t)), s.shift == null ? '' : s.shift, s.n, q(summary(s)), s.gross, s.disc, s.net, s.pay === 'cash' ? 'Cash' : s.pay === 'split' ? 'Split' : 'E-wallet', s.cor ? 'yes' : ''].join(','));
     });
     D.download('marina-bays-sales.csv', lines.join('\n'), 'text/csv'); D.toast('CSV saved');
   };
   $('csvShifts').onclick = function () {
-    var lines = ['Shift,POS,Opened,Opened by,Closed,Closed by,Starting cash,Cash payments,Cash refunds,Paid out,Expected,Actual,Difference,Gross,Refunds,Discounts,Net,Cash,E-wallet,Expenses cash,Expenses online,Cups'];
+    var lines = ['Shift,POS,Opened,Opened by,Closed,Closed by,Starting cash,Cash payments,Cash corrected,Paid out,Expected,Actual,Difference,Gross,Corrected,Discounts,Net,Cash,E-wallet,Expenses cash,Expenses online,Cups'];
     S.shifts().hist.forEach(function (r) {
-      lines.push([r.no, q(r.pos), q(S.fmtDT(r.openedAt)), q(r.openedBy), q(S.fmtDT(r.closedAt)), q(r.closedBy), r.startCash, r.cashPayments, r.cashRefunds, r.paidOut, r.expected,
-        r.actual == null ? '' : r.actual, r.diff == null ? '' : r.diff, r.gross, r.refunds, r.discounts, r.net, r.cash, r.ewallet, r.expCash, r.expOnline, r.drinks].join(','));
+      lines.push([r.no, q(r.pos), q(S.fmtDT(r.openedAt)), q(r.openedBy), q(S.fmtDT(r.closedAt)), q(r.closedBy), r.startCash, r.cashPayments, r.cashCorrected, r.paidOut, r.expected,
+        r.actual == null ? '' : r.actual, r.diff == null ? '' : r.diff, r.gross, r.corrected, r.discounts, r.net, r.cash, r.ewallet, r.expCash, r.expOnline, r.drinks].join(','));
     });
     D.download('marina-bays-shifts.csv', lines.join('\n'), 'text/csv'); D.toast('CSV saved');
   };

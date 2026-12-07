@@ -144,7 +144,7 @@
     if (!any) h += '<div class="none">Nothing recorded for this day.</div>';
     else {
       h += '<div class="cards"><div class="card good"><small>Net sales</small><b class="num">' + N(x.net) + '</b></div><div class="card out"><small>Expenses</small><b class="num">' + N(x.expCash + x.expOnline) + '</b></div></div>';
-      h += '<div class="sect">Sales</div>' + row('Orders', String(x.orders)) + row('Gross sales', N(x.gross)) + row('Refunds', N(x.refunds)) + row('Discounts', N(x.discounts)) +
+      h += '<div class="sect">Sales</div>' + row('Orders', String(x.orders)) + row('Gross sales', N(x.gross)) + row('Corrected orders', N(x.corrected)) + row('Discounts', N(x.discounts)) +
         row('Net sales', N(x.net), 1) + row('Cash', N(x.cash)) + row('E-wallet', N(x.ewallet)) + row('Net after expenses', sg(x.after).replace('+', ''), 1, '', x.after < 0 ? 'neg' : '');
       h += '<div class="sect">Shifts</div>';
       h += x.shifts.length ? x.shifts.map(function (s) {

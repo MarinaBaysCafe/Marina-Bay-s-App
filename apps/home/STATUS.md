@@ -15,3 +15,5 @@ Roles and buttons (3 December 2026): on a cashier phone the day totals (Net sale
 Google Sheets (3 December 2026): loads shared/js/sheets.js so orders are sent in the background while the home screen is open. Nothing on this screen changes.
 
 Look (3 December 2026): tile and list titles are the system font; the Manage and Settings lists are a clean stack of cards on a phone. Section titles are small capitals. Fixed "1 items in 1 sections".
+
+POS update (7 December 2026): the Receipts line says Search, reprint, correct and share.

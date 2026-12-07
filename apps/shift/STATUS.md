@@ -15,3 +15,5 @@ Roles (3 December 2026): a cashier closes the shift blind. On a cashier phone th
 Google Sheets (3 December 2026): loads shared/js/sheets.js, so a phone set up for it sends its orders to the sheet in the background. Nothing on this screen changes. When an order is deleted here, the sheet row is marked Deleted.
 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home and POS.
+
+POS update (7 December 2026): Refunds are Corrected: the drawer rows are Cash payments then Corrected, not counted (a minus), the sales rows say Corrected orders, the Sales tab shows a Corrected badge, and the CSV columns are Cash corrected and Corrected. Mark corrected is offered for orders of the open shift only. The cashier blind close is unchanged.
