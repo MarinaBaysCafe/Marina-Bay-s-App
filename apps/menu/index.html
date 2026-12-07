@@ -77,13 +77,17 @@
       <div class="sub-note top">The order here is the order of the buttons in the point of sale.</div>
       <div id="catList"></div>
       <button class="add-btn" id="addCat">Add section</button>
+      <div class="sect">Categories</div>
+      <div class="sub-note">Receipts, order tickets and the order panel group the items by category, in this order, with a dashed line between. Change the names, the order, add new ones or remove them here. A section picks its category when you edit it. Sections with no category print under Other.</div>
+      <div id="grpRows"></div>
+      <div class="mini-row"><input autocomplete="off" class="field" id="newGrp" type="text" maxlength="20" placeholder="New category, for example Pastries" aria-label="New category name" style="flex:1"><button class="small-btn" id="addGrp" type="button">Add</button></div>
     </section>
 
     <!-- SECTION EDIT -->
     <section class="view" id="v-cat">
       <div class="editbar"><button class="icon-btn" data-back="cats" aria-label="Back">&#8249;</button><b id="catTitle">Section</b></div>
       <div class="frow"><label for="cName">Name</label><input class="field" id="cName" type="text" maxlength="40" autocomplete="off"></div>
-      <div class="frow"><label for="cGroup">Group</label><input class="field" id="cGroup" type="text" list="groups" maxlength="20" placeholder="For example Drinks, Food, Pastries" autocomplete="off"><datalist id="groups"></datalist></div>
+      <div class="frow"><label for="cGroup">Category</label><select class="field" id="cGroup"></select><small>The categories are listed on the Sections tab, where you can change them.</small></div>
       <div class="frow"><label for="cNote">Note</label><input class="field" id="cNote" type="text" maxlength="50" placeholder="Optional" autocomplete="off"></div>
       <div class="frow"><label for="cLid">Lid (for stock counts)</label><select class="field" id="cLid"><option value="flat">Flat lid</option><option value="dome">Dome lid (round, frappe)</option><option value="none">No lid (food)</option></select></div>
       <div class="sect sm">Option groups</div>
@@ -277,7 +281,54 @@
         '<button class="small-btn" data-down="' + i + '" aria-label="Move down"' + (i === M.categories.length - 1 ? ' disabled' : '') + '>&darr;</button></div></div>';
     });
     $('catList').innerHTML = h || '<div class="empty">No sections yet. Add one to start building the menu.</div>';
+    paintGrps();
   }
+  /* ---------- categories (Drinks, Food, Pastries...) ---------- */
+  var GN = [];                                       // the list being shown; saved into the menu as menu.groups
+  function useCount(n) { var k = 0; M.categories.forEach(function (c) { if (String(c.group || '').trim().toLowerCase() === n.toLowerCase()) k++; }); return k; }
+  function paintGrps() {
+    GN = D.groupNames();
+    $('grpRows').innerHTML = GN.map(function (n, i) {
+      var k = useCount(n);
+      return '<div class="mini-row" data-i="' + i + '"><input autocomplete="off" class="field g-n" type="text" maxlength="20" value="' + esc(n) + '" aria-label="Category name" style="flex:1">' +
+        '<span class="s" style="font-size:13px;color:var(--muted);white-space:nowrap">' + k + (k === 1 ? ' section' : ' sections') + '</span>' +
+        '<div class="movers"><button class="small-btn" type="button" data-gup="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>&uarr;</button>' +
+        '<button class="small-btn" type="button" data-gdn="' + i + '" aria-label="Move down"' + (i === GN.length - 1 ? ' disabled' : '') + '>&darr;</button></div>' +
+        '<button class="x" type="button" data-grm="' + i + '" aria-label="Remove category">&times;</button></div>';
+    }).join('') || '<div class="empty">No categories yet. Add one below, for example Drinks or Food.</div>';
+  }
+  function saveGrps(msg) { D.getMenu().groups = GN.slice(); persist(msg); paintCats(); }
+  function hasGrp(n, except) { return GN.some(function (x, i) { return i !== except && x.toLowerCase() === n.toLowerCase(); }); }
+  function addGrp() {
+    var n = $('newGrp').value.trim();
+    if (!n) { D.toast('Enter a name'); $('newGrp').focus(); return; }
+    if (hasGrp(n, -1)) { D.toast(n + ' is already a category'); return; }
+    GN.push(n); $('newGrp').value = ''; saveGrps('Added');
+  }
+  $('addGrp').onclick = addGrp;
+  $('newGrp').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addGrp(); } });
+  // renaming changes every section that uses the category, so nothing is left behind
+  $('grpRows').addEventListener('change', function (e) {
+    var inp = e.target.closest('input.g-n'); if (!inp) return;
+    var i = +inp.closest('[data-i]').getAttribute('data-i'), old = GN[i], n = inp.value.trim();
+    if (!n) { inp.value = old; D.toast('A category needs a name'); return; }
+    if (n === old) return;
+    if (hasGrp(n, i)) { inp.value = old; D.toast(n + ' is already a category'); return; }
+    M.categories.forEach(function (c) { if (String(c.group || '').trim().toLowerCase() === old.toLowerCase()) c.group = n; });
+    GN[i] = n; saveGrps('Renamed');
+  });
+  $('grpRows').addEventListener('click', function (e) {
+    var up = e.target.closest('button[data-gup]'), dn = e.target.closest('button[data-gdn]'), rm = e.target.closest('button[data-grm]');
+    if (up || dn) {
+      var i = +(up || dn).getAttribute(up ? 'data-gup' : 'data-gdn'), j = up ? i - 1 : i + 1, t = GN[i]; GN[i] = GN[j]; GN[j] = t; saveGrps(); return;
+    }
+    if (rm) {
+      var r = +rm.getAttribute('data-grm'), name = GN[r], k = useCount(name);
+      if (!confirm('Remove the category "' + name + '"?' + (k ? ' ' + k + (k === 1 ? ' section uses' : ' sections use') + ' it and will print under Other. No section or item is deleted.' : ''))) return;
+      M.categories.forEach(function (c) { if (String(c.group || '').trim().toLowerCase() === name.toLowerCase()) c.group = ''; });
+      GN.splice(r, 1); saveGrps('Removed');
+    }
+  });
   $('catList').addEventListener('click', function (e) {
     var up = e.target.closest('button[data-up]'), dn = e.target.closest('button[data-down]');
     if (up || dn) {
@@ -293,11 +344,10 @@
     if (id) { cEd = D.clone(D.cat(id)); cNew = false; }
     else { cEd = { id: D.uid('cat'), name: '', group: '', note: '', sizes: [], optionGroups: [] }; cNew = true; }
     if (!Array.isArray(cEd.optionGroups)) cEd.optionGroups = [];
-    var seen = {}, gl = '';
-    M.categories.forEach(function (c) { if (c.group && !seen[c.group]) { seen[c.group] = 1; gl += '<option value="' + esc(c.group) + '">'; } });
-    $('groups').innerHTML = gl || '<option value="Drinks"><option value="Food">';
+    var gn = D.groupNames(), cur = String(cEd.group || '').trim();
+    $('cGroup').innerHTML = '<option value="">Other (no category)</option>' + gn.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
     $('catTitle').textContent = cNew ? 'Add section' : 'Edit section';
-    $('cName').value = cEd.name; $('cGroup').value = cEd.group || ''; $('cNote').value = cEd.note || ''; $('cSizes').value = (cEd.sizes || []).join(', ');
+    $('cName').value = cEd.name; $('cGroup').value = cur; $('cNote').value = cEd.note || ''; $('cSizes').value = (cEd.sizes || []).join(', ');
     $('cLid').value = cEd.lid || (/food/i.test(cEd.group || '') ? 'none' : /blend|frappe/i.test((cEd.name || '') + ' ' + (cEd.note || '')) ? 'dome' : 'flat');
     $('delCat').style.display = cNew ? 'none' : '';
     paintOgs(); show('cat');
@@ -328,7 +378,7 @@
   $('saveCat').onclick = function () {
     var name = $('cName').value.trim();
     if (!name) { D.toast('Enter a name'); $('cName').focus(); return; }
-    cEd.name = name; cEd.group = $('cGroup').value.trim(); cEd.note = $('cNote').value.trim();
+    cEd.name = name; cEd.group = $('cGroup').value; cEd.note = $('cNote').value.trim();
     cEd.lid = $('cLid').value;
     var ogs = readOgs().filter(function (g) { return g.name || g.choices.length; });
     for (var gi = 0; gi < ogs.length; gi++) {

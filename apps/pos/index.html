@@ -526,7 +526,7 @@
         '</b><button data-l="' + i + '" data-d="1" aria-label="More">+</button></div><span class="meta num">' + D.pesoShort(lineUnit(l)) + ' each</span></div></div></div>';
       return h;
     };
-    // grouped by menu section, in the order of the menu, with a dashed line between (the headings only show when the order has more than one section)
+    // grouped by category (Drinks, Food...), in the order of the category list in the Menu app, with a dashed line between (the headings only show when the order has more than one category)
     var grp = S.groupLines(cart);
     if (grp.length > 1) h += grp.map(function (g, n) { return '<div class="sect' + (n ? ' dv' : '') + '">' + esc(g.name) + '</div>' + g.ix.map(rowAt).join(''); }).join('');
     else h += cart.map(function (l, i) { return rowAt(i); }).join('');
