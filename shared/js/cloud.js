@@ -108,12 +108,14 @@
         (o.categories || []).forEach(function (c) { m['cat:' + c.id] = S(c); });
         (o.items || []).forEach(function (i) { m['item:' + i.id] = S(i); });
         (o.addonGroups || []).forEach(function (g) { m['grp:' + g.id] = S(g); });
-        m.ord = S({ cats: ids(o.categories), items: ids(o.items), grps: ids(o.addonGroups) });
+        m.ord = S({ cats: ids(o.categories), items: ids(o.items), grps: ids(o.addonGroups), gn: Array.isArray(o.groups) ? o.groups : undefined });
         return m;
       },
       from: function (m) {
         var od = ord(m);
-        return { categories: ordered(collect(m, 'cat:'), od.cats), items: ordered(collect(m, 'item:'), od.items), addonGroups: ordered(collect(m, 'grp:'), od.grps) };
+        var r = { categories: ordered(collect(m, 'cat:'), od.cats), items: ordered(collect(m, 'item:'), od.items), addonGroups: ordered(collect(m, 'grp:'), od.grps) };
+        if (Array.isArray(od.gn)) r.groups = od.gn;       // the category list (Drinks, Food...) in receipt order
+        return r;
       }
     },
     inventory: {

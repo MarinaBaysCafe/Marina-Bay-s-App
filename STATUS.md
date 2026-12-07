@@ -16,7 +16,7 @@ Not built in Phase 4, on purpose. A daily close lock: closed shifts are already 
 
 The new POS screens (toolbar, edit order line, big Change box) were added from the POS update zip. The menu, business details, starting settings and inventory in that zip were not copied on purpose. The owner wants a clean slate and will enter those by hand.
 
-Each app folder has its own STATUS.md. The shared code and the tests have one too. All 24 test files pass.
+Each app folder has its own STATUS.md. The shared code and the tests have one too. See the 7 December 2026 update below for the real test result.
 
 Open questions for the owner: one cafe or several branches, and the real owner and staff emails for firestore.rules.
 
@@ -55,3 +55,15 @@ Found and fixed on the way (it was in the code before this update): when a phone
 Files touched: shared/js/app-data.js, shift-lib.js, cloud.js, guard.js, security.js, sheets.js, menu-snapshot.js, daily-inv.js, checks.js, vault.js; apps/pos (index.html, charge.js), menu, receipts, shift, analytics, calendar, home, security, settings; firestore.rules; docs/google-sheets/README.md; README.md; tests. Data touched: marinabays_sales_v1 and marinabays_shifts_v1 (renamed on read, saved under the new names the next time they are saved), marinabays_avail_v1 (new), the menu (option groups kept inside each section, only when you save the menu).
 
 Before you rely on it: publish the new firestore.rules (it adds sync_avail, writable by cashiers), update every phone together (an old phone does not understand the new names), and try one correction and one Out of stock on two phones.
+
+Update on 7 December 2026: categories you can change
+
+On receipts, order tickets, the order panel and Orders, items are now grouped by category (Drinks, Food, Pastries and so on), with the category name as a heading and a dashed line between categories. Before, they were grouped by menu section (Coffee, Cakes...). The headings only show when the order has more than one category. Items with no category print last under Other.
+
+The categories are no longer typed by hand. The Menu app has a Categories list on the Sections tab: add a category, rename it (every section that used it follows), move it up or down (this is the print order on receipts) and remove it (its sections go to Other, nothing is deleted). In the section editor, Group is now a pick list called Category. Menus that already had groups keep working: the list is read from the sections, in their order, until you save a list.
+
+Each sale line now keeps its category (cg), so an old receipt still prints right after a category is removed. The list is saved in the menu as groups and goes through cloud sync with the menu (cloud.js). sw.js cache is mbc-v56.
+
+Test result, said plainly: tests-menu-groups.js (new, 11 checks), tests-pos-menu.js and tests-charge.js pass. The old Food and Drinks checks in tests-charge.js were out of date since the 7 December update and now check categories. tests-printer.js and tests-datasafety.js fail the same way on the zip you sent before my change. Some page tests (settings, security, charge) sometimes fail only because the page loads too slowly in my test browser, and pass when run again.
+
+Before you rely on it: update every phone together, then check on one phone that the receipt shows Drinks, a dashed line, then Food.

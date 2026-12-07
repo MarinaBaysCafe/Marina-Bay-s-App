@@ -77,6 +77,15 @@
   function resetMenu() { clearGone(); menu = normMenu(defaultMenu()); writeMenu(); return menu; }
   function setMenu(m) { clearGone(); menu = normMenu(m); return writeMenu(); }
   function getMenu() { return menu; }
+  /* The categories (Drinks, Food, Pastries...) in the order they print on receipts. The list is menu.groups, then any category a section uses
+     that is not in the list yet (older menus have no list, so it comes from the sections in their order). Nothing is written here. */
+  function groupNames() {
+    var out = [], seen = {};
+    function add(n) { n = String(n == null ? '' : n).trim(); var k = n.toLowerCase(); if (n && !seen[k]) { seen[k] = 1; out.push(n); } }
+    (Array.isArray(menu.groups) ? menu.groups : []).forEach(add);
+    menu.categories.forEach(function (c) { add(c.group); });
+    return out;
+  }
 
   function cat(id) { return menu.categories.filter(function (c) { return c.id === id; })[0] || null; }
   function item(id) { return menu.items.filter(function (i) { return i.id === id; })[0] || null; }
@@ -193,7 +202,7 @@
 
   window.MBData = {
     uid: uid, clone: clone, markGone: markGone, mergeById: mergeById, peso: peso, pesoShort: pesoShort, esc: esc, download: download, todayPH: todayPH, toast: toast,
-    getMenu: getMenu, setMenu: setMenu, saveMenu: saveMenu, resetMenu: resetMenu, defaultMenu: defaultMenu,
+    getMenu: getMenu, groupNames: groupNames, setMenu: setMenu, saveMenu: saveMenu, resetMenu: resetMenu, defaultMenu: defaultMenu,
     cat: cat, item: item, itemsIn: itemsIn, addonsFor: addonsFor, optionGroupsFor: optionGroupsFor, priceText: priceText, plainOption: plainOption,
     isOut: isOut, setOut: setOut, outCount: outCount, reloadAvail: reloadAvail, normMenu: normMenu,
     reloadInventory: reloadInventory, getInventory: getInventory, setInventory: setInventory, saveInventory: saveInventory, resetInventory: resetInventory,

@@ -187,16 +187,33 @@
     (list || []).forEach(function (l) { (isDrink(l) ? drinks : food).push(l); });
     return { food: food, drinks: drinks };
   }
-  /* Lines grouped by menu section, in the order of the sections on the menu (what the cashier sees in the POS and on the receipt).
+  /* The category (Drinks, Food, Pastries...) of a line: the category of its menu section, which the owner can change in the Menu app.
+     A line whose section was deleted keeps the category saved on it (cg). An Extra (like Extra shot) takes the category of its sections when
+     they all have the same one. Anything else is Other. */
+  function groupOf(l) {
+    try {
+      var cid = l.cat || (l.itemId && D.item(l.itemId) ? D.item(l.itemId).cat : ''), c = cid ? D.cat(cid) : null;
+      if (c) return String(c.group || '').trim() || 'Other';
+      if (l.cg) return String(l.cg);
+      if (cid) return 'Other';
+      var gs = (D.getMenu().addonGroups || []).filter(function (g) { return (g.items || []).some(function (a) { return a.name === l.name; }); });
+      if (gs[0] && gs[0].cats && gs[0].cats.length) {
+        var names = {}, n = 0, last = '';
+        gs[0].cats.forEach(function (id) { var x = D.cat(id), g = x ? String(x.group || '').trim() : ''; if (g && !names[g.toLowerCase()]) { names[g.toLowerCase()] = 1; n++; last = g; } });
+        if (n === 1) return last;
+      }
+    } catch (e) {}
+    return 'Other';
+  }
+  /* Lines grouped by category, in the order of the category list in the Menu app (what the cashier sees in the POS and on the receipt).
      Each group is { name, lines, ix } where ix are the positions of the lines in the list you gave (the POS needs them).
-     A line whose section was deleted keeps the section name saved on it (cn). Lines with no section (extras) come last, under Extras. */
+     Inside a category the lines keep the order they were added. Other (no category) comes last. */
   function groupLines(list) {
-    var cats = D.getMenu().categories, rank = {}, groups = [], by = {};
-    cats.forEach(function (c, i) { rank[c.id] = i; });
+    var names = D.groupNames ? D.groupNames() : [], rank = {}, groups = [], by = {};
+    names.forEach(function (n, i) { rank[n.toLowerCase()] = i; });
     (list || []).forEach(function (l, i) {
-      var cid = l.cat || (l.itemId && D.item(l.itemId) ? D.item(l.itemId).cat : ''), c = cid ? D.cat(cid) : null, name = c ? c.name : (l.cn || (cid ? 'Other' : 'Extras'));
-      var key = c ? 'c:' + c.id : 'n:' + name, g = by[key];
-      if (!g) { g = by[key] = { key: key, name: name, lines: [], ix: [], r: c ? rank[c.id] : (l.cat || l.cn ? 100000 : 200000) }; groups.push(g); }
+      var name = groupOf(l), key = name.toLowerCase(), g = by[key];
+      if (!g) { g = by[key] = { name: name, lines: [], ix: [], r: rank[key] !== undefined ? rank[key] : (key === 'other' ? 200000 : 100000) }; groups.push(g); }
       g.lines.push(l); g.ix.push(i);
     });
     return groups.map(function (g, n) { g.n = n; return g; }).sort(function (a, b) { return (a.r - b.r) || (a.n - b.n); })
@@ -216,7 +233,8 @@
       var o = { name: l.name, opt: l.opt || '', price: Number(l.price) || 0,
                addons: (l.addons || []).map(function (a) { return a.q ? { n: a.n, p: Number(a.p) || 0, q: a.q, u: Number(a.u) || 0 } : { n: a.n, p: Number(a.p) || 0 }; }),
                note: l.note || '', qty: l.qty, cup: cupName(l.opt), lid: lidName(cat, l.opt), cat: catId || '', itemId: itemId, optIdx: optIdx };
-      if (cat) o.cn = cat.name;                                   // the section name at the time of the sale (for receipts)
+      if (cat) o.cn = cat.name;                                   // the section name at the time of the sale
+      o.cg = groupOf(o);                                          // the category at the time of the sale (for receipts), so an old receipt prints right after a category is renamed or removed
       if (l.sel && l.sel.length) o.sel = l.sel.map(function (x) { return { g: String(x.g || ''), v: String(x.v || '') }; });   // the section's option choices, e.g. Type: Iced
       var da = pay.lineDisc ? Number(pay.lineDisc[li]) || 0 : 0;      // the discount chosen on this line (pesos)
       if (da > 0 && l.ld) { o.disc = da; o.dk = l.ld.kind; o.dv = Number(l.ld.value) || 0; o.dn = l.ld.name || ''; if (l.ld.id) o.di = l.ld.id; if (l.ld.reason) o.dr = l.ld.reason; }
@@ -670,7 +688,7 @@
     sales: function () { return sales.sales; }, salesOf: salesOf, makeSale: makeSale, cashOf: cashOf, addSale: addSale, markCorrected: markCorrected, deleteSale: deleteSale, deleteShift: deleteShift, renumber: renumber, syncWarning: syncWarning,
     shifts: function () { return shifts; }, saveShifts: saveShifts, index: cachedIndex, day: day, month: month, settleShift: settleShift, current: current, start: start, close: close, report: report, lastActual: lastActual,
     lastStart: lastStart, saveSales: saveSales, posName: posName, setPosName: setPosName, lastUser: lastUser, countedCash: countedCash, expensesBetween: expensesBetween,
-    isDrink: isDrink, splitLines: splitLines, groupLines: groupLines, tagNo: tagNo,
+    isDrink: isDrink, splitLines: splitLines, groupOf: groupOf, groupLines: groupLines, tagNo: tagNo,
     reportReceipt: reportReceipt, saleReceipt: saleReceipt, orderReceipt: orderReceipt, typeText: typeText, cafe: cafe, nextQ: nextQ, correctPrompt: correctPrompt, modal: modal, ask: ask
   };
 })();

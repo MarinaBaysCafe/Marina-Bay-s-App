@@ -245,17 +245,19 @@ function lastSale(w) { var s = w.MBShift.sales(); return s[s.length - 1]; }
   click(w, d.getElementById('mdlOk')); await sleep(60);
   s = lastSale(w); ok(s && s.net === 50000 && s.change === 0, 'big money: confirmed 50,000 order saved exactly');
 
-  // ---- food and drinks apart
-  dom = await pos(base); w = dom.window; d = w.document; w.MBShift.start(100, 'Ana');
+  // ---- items grouped by category (Drinks, Food...) with a dashed line between, in the order of the category list
+  var CART2 = [Object.assign({}, CART[0], { cat: 'c1' }), Object.assign({}, CART[1], { cat: 'c2' })];      // Latte is in Coffee (Drinks), Mocha in Pastry (Food)
+  dom = await pos(Object.assign({}, base, { 'marinabays_cart_v1': CART2, 'marinabays_menu_v1': require('./fixtures').menu() })); w = dom.window; d = w.document; w.MBShift.start(100, 'Ana');
   click(w, d.getElementById('openCart')); await sleep(20);
-  ok(/Food/.test(d.getElementById('sheet').textContent) && /Drinks/.test(d.getElementById('sheet').textContent) && d.getElementById('sheet').textContent.indexOf('Food') < d.getElementById('sheet').textContent.indexOf('Drinks'), 'food and drinks: order shows Food, then Drinks');
+  var sh = d.getElementById('sheet').textContent;
+  ok(sh.indexOf('Drinks') > -1 && sh.indexOf('Food') > sh.indexOf('Drinks'), 'categories: order shows Drinks, then Food');
   var cp = w.MBShift.splitLines(CART);
-  ok(cp.food.length === 1 && cp.food[0].name === 'Mocha' && cp.drinks.length === 1 && cp.drinks[0].name === 'Latte', 'food and drinks: a cup size means a drink, the rest is food');
-  var rt = w.MBPrinter.preview(function (p) { w.MBShift.orderReceipt(p, CART, { type: 'dine', q: 1, cust: '' }); }, 58).split('\n');
-  var fi = rt.indexOf('FOOD'), di = rt.indexOf('DRINKS');
-  ok(fi > -1 && di > fi && /^-+$/.test(rt[di - 1]), 'food and drinks: receipt has FOOD, a dashed line, then DRINKS');
-  var only = w.MBPrinter.preview(function (p) { w.MBShift.orderReceipt(p, [CART[0]], { type: 'dine', q: 1, cust: '' }); }, 58);
-  ok(!/FOOD|DRINKS/.test(only), 'food and drinks: no headings when the order has only one kind');
+  ok(cp.food.length === 1 && cp.food[0].name === 'Mocha' && cp.drinks.length === 1 && cp.drinks[0].name === 'Latte', 'categories: a cup size still means a drink in splitLines');
+  var rt = w.MBPrinter.preview(function (p) { w.MBShift.orderReceipt(p, CART2, { type: 'dine', q: 1, cust: '' }); }, 58).split('\n');
+  var di = rt.indexOf('DRINKS'), fi = rt.indexOf('FOOD');
+  ok(di > -1 && fi > di && /^-+$/.test(rt[fi - 1]), 'categories: receipt has DRINKS, a dashed line, then FOOD');
+  var only = w.MBPrinter.preview(function (p) { w.MBShift.orderReceipt(p, [CART2[0]], { type: 'dine', q: 1, cust: '' }); }, 58);
+  ok(!/FOOD|DRINKS/.test(only), 'categories: no headings when the order has only one category');
 
   server.close(); console.log(fail ? fail + ' failed' : 'all ' + pass + ' passed'); process.exit(fail ? 1 : 0);
 })().catch(function (e) { console.log('CRASH ' + (e && e.stack || e)); process.exit(1); });
