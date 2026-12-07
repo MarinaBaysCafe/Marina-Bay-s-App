@@ -17,3 +17,8 @@ Google Sheets (3 December 2026): loads shared/js/sheets.js so orders are sent in
 Look (3 December 2026): tile and list titles are the system font; the Manage and Settings lists are a clean stack of cards on a phone. Section titles are small capitals. Fixed "1 items in 1 sections".
 
 POS update (7 December 2026): the Receipts line says Search, reprint, correct and share.
+
+Update on 7 December 2026: Kitchen tile
+
+A Kitchen tile after Receipts links to apps/kitchen/. It is shown to everyone (the kitchen tablet uses a staff account; the screen itself checks the staff list). Files touched: apps/home/index.html. Data touched: none.
+Before you rely on it: check the tile on a cashier phone and on a manager phone.

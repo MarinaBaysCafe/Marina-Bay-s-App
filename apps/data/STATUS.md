@@ -21,3 +21,8 @@ Google Sheets (3 December 2026): new Google Sheets section on this page (manager
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only.
 
 POS update (7 December 2026): backups include the out of stock list (marinabays_avail_v1) like every other marinabays_ key. Old backups with the old refund names are renamed when they are loaded.
+
+Update on 7 December 2026: reset also clears kitchen tickets
+
+Reset of sales and shifts now also empties the kitchen list (KEYS.kitchen, marinabays_kitchen_v1), so the kitchen board does not show orders that were reset. Files touched: apps/data/index.html. Data touched: marinabays_kitchen_v1 (on that reset only).
+Before you rely on it: reset on a test phone and check the kitchen board is empty.

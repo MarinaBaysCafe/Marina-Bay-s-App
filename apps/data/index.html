@@ -91,7 +91,7 @@
 (function () {
   var D = window.MBData, S = window.MBShift, $ = function (id) { return document.getElementById(id); };
   var KEYS = { menu: 'marinabays_menu_v1', inventory: 'marinabays_inventory_v1', recipes: 'marinabays_recipes_v1', counter: 'marinabays_money_v1',
-               expenses: 'marinabays_expenses_v1', sales: 'marinabays_sales_v1', shifts: 'marinabays_shifts_v1', config: 'marinabays_config_v1', invlog: 'marinabays_invlog_v2' };
+               expenses: 'marinabays_expenses_v1', sales: 'marinabays_sales_v1', shifts: 'marinabays_shifts_v1', config: 'marinabays_config_v1', invlog: 'marinabays_invlog_v2', kitchen: 'marinabays_kitchen_v1' };
 
 
   /* ---------- Google Sheets ---------- */
@@ -205,7 +205,7 @@
     var wipeVault = $('rSales').checked && window.MBVault ? window.MBVault.wipe() : Promise.resolve();      // the safety copy is set to zero too, or the old orders would come back as "missing"
     if ($('rSales').checked) {
       localStorage.setItem(KEYS.sales, JSON.stringify({ sales: [] }));
-      localStorage.setItem(KEYS.shifts, JSON.stringify({ nextNo: 1, cur: null, hist: [] })); did.push('sales and shifts');
+      localStorage.setItem(KEYS.shifts, JSON.stringify({ nextNo: 1, cur: null, hist: [] })); localStorage.setItem(KEYS.kitchen, JSON.stringify({ tickets: [] })); did.push('sales and shifts');
     }
     if ($('rCounter').checked) { localStorage.setItem(KEYS.counter, JSON.stringify({})); did.push('counts'); }
     if ($('rExp').checked) {
