@@ -33,11 +33,14 @@ Every order can also be written to a Google Sheet, one row per item. Setup is in
 - **Charge**
   - **Discounts:** turn on PWD (20%), Senior Citizen (20%) or Employee (10%). Several can be on at once and they add up. Each can apply to the whole order or to one item. There is also a free ₱ or % field for other discounts.
   - **Payment:** each payment method has its own amount. Cash can be left blank to cover the rest. Press **Rest** next to a method to fill in whatever is still unpaid after the other amounts. Use the Exact, 100, 200, 500 and 1,000 buttons for cash received.
-  - Press **Complete sale**. The receipt prints automatically if a printer is set up (turn this off in Settings). **Print again** is on the next screen.
-- **Items are grouped by category (Drinks, Food, Pastries...), and you can change the categories in the Menu app.** In the order and on the receipt, the items are grouped by the section they belong to (Coffee, Pastries...), in the same order as the sections on the menu, with a heading for each and a dashed line between. The headings only show when the order has more than one section. Extras (like Rice) come last.
+  - Press **Charge**. Two pop-ups come first: **Read the order back** (read the items, options and notes to the customer, then Yes, that is right) and **Confirm payment** (the payment mode and the change, then Charge). **Back** on either one returns to the order. Then the beeper and table pop-up, as before.
+  - The sale is saved. The customer receipt prints automatically if a printer is set up (turn this off in Settings). The receipt number is `#<shift>-<queue>-<MMDDYY>`, for example `#50-01-120726` (shift 50, queue 1, 7 December 2026). Receipts made before this change keep their old numbers.
+  - **Sent to kitchen.** The food of the order goes to the kitchen screen by itself. The line under the sale says **Sent to kitchen** once the cloud has it. If it does not, it says why (usually no internet or not signed in) and **Retry** sends it again. Drinks are never sent to the kitchen, and an order with no food sends nothing.
+  - **Print Bar Copy** prints the receipt with BAR COPY at the top. **Print Kitchen Copy** prints the food only, as a backup for the kitchen screen (shown only when the order has food). After a copy has printed its button says **Print Again**. **Print again** (the receipt) is still on the same screen.
+- **Items are grouped by category.** In the order and on the receipt, the items are listed under their category (Drinks, Food, Pastries... whatever you set up in the Menu app), in the order of the categories, with a heading for each and a dashed line between, for example Drinks, a dashed line, Food, a dashed line, Other. The headings only show when the order has more than one category. Items whose section has no category, and extras (like Rice), are listed last under Other. Two sections of the same category (Hot coffee and Iced coffee under Drinks) are one list.
 - **Option groups.** A section can ask for choices on every item, for example Type (Hot or Iced) or Sugar (Less or Extra). They show in the item sheet under the size. A required group starts on its first choice, so one tap on Add is enough. An optional group starts on none; tap a chosen choice again to take it off. The choices show in the order, on the receipt and in Orders. Two different choices are two lines in the order. Set them up in the Menu app (see Menu).
 - **Out of stock.** The **Out of stock** button in the bar at the top (next to Drawer) opens the list of every item with a switch for each. Switching an item to Out of stock is instant and is kept. In the menu it is greyed out and says "Out of stock", and it cannot be added to an order (also not by barcode). The button shows how many items are out. Switch it back the same way. Cashiers can use it; it does not need the menu to be changed. With sync on, the other phones get the change; a phone that has the POS open is asked to refresh.
-- **Beeper and table number.** When you press Complete sale, a pop-up asks for the beeper number and the table number (big buttons, 1 to 12). Tap a number again to un-pick it. **Skip** or the X carries on with no numbers, and **Back** goes back to Charge. The numbers print on the receipt and show in Orders. In Settings you can add or take away numbers, or turn the pop-up off.
+- **Beeper and table number.** When you press Charge (after the two pop-ups), a pop-up asks for the beeper number and the table number (big buttons, 1 to 12). Tap a number again to un-pick it. **Skip** or the X carries on with no numbers, and **Back** goes back to Charge. The numbers print on the receipt and show in Orders. In Settings you can add or take away numbers, or turn the pop-up off.
 - **Owner's order.** A small button at the bottom of Charge. It puts the order on E-wallet and marks it as bought by the owner. If a family member ordered, type their name in the customer name box as usual. The name stays. Choosing another payment method turns the mark off.
 - **Big amounts.** Typed amounts above 9,999,999.99 or below 0 cannot be charged. The POS asks "is this right?" before saving an order of 20,000 or more, or when the change is 5,000 or more.
 - **Search** also finds Extras (like Rice) and words in a section's note.
@@ -104,9 +107,10 @@ The paper count sheets, kept on the phone and in the cafe's database (backed up,
 
 ## Menu (menu.html, managers only)
 
-- **Sections** (Coffee, Pastries, Drinks, Foods... you name them): add, rename, delete and reorder them (the arrows) on the Sections tab. The order here is the order in the POS and on the receipt. Deleting a section asks what to do with its items.
+- **Categories** (Drinks, Food, Pastries... the kind of item, in your own words): on the Sections tab, add, rename, delete and reorder them. Renaming a category renames it on all its sections. Deleting one leaves its sections with no category (listed under Other); nothing else is lost. The order of the categories is the order on the receipt and in the order list.
+- **Sections** (Hot coffee, Iced coffee, Mains... you name them): add, rename, delete and reorder them (the arrows) on the Sections tab. The order here is the order of the buttons in the POS. Each section belongs to one category: pick it in the Category box of the section (or choose **+ New category...** to make one there). Deleting a section asks what to do with its items.
 - **Items:** name, description, section and one or more sizes with a price each (a plain item has one size). Pick a section on the Items tab to move its items up and down with the arrows; the order is the order in the POS.
-- **Option groups** (in a section): choices the cashier picks on every item of that section, for example Type: Hot, Iced or Lid: Flat, Dome. Press **Add option group**, give it a name, type the choices with commas between, and tick **Required** if one must always be picked (the first choice is picked to start). An option group has no price; for extras that cost money use Add-ons. Nothing is fixed in the app: there is no built-in Drinks or Food list. The **Group** of a section (for example Drinks or Food) only tells the app which sections use cups and lids for the stock counts.
+- **Option groups** (in a section): choices the cashier picks on every item of that section, for example Type: Hot, Iced or Lid: Flat, Dome. Press **Add option group**, give it a name, type the choices with commas between, and tick **Required** if one must always be picked (the first choice is picked to start). An option group has no price; for extras that cost money use Add-ons. Nothing is fixed in the app: there is no built-in Drinks or Food list. Which sections use cups and lids for the stock counts is worked out from the category name (a name with "drink" in it) or from the sizes, as before.
 - **Out of stock** box on an item: the same list as the POS Out of stock button.
 - Old menus keep working as they are. Option groups start empty and every item, size, price, group, lid and note stays as it was.
 
@@ -122,6 +126,7 @@ The paper count sheets, kept on the phone and in the cafe's database (backed up,
 | `apps/data/` | Backup, restore, and start fresh (set everything to zero) |
 | `apps/security/` | PIN lock |
 | `apps/sync/` | Sign in and see the cloud sync status |
+| `apps/kitchen/` | Kitchen screen: food tickets for the kitchen tablet (see Kitchen screen setup) |
 
 ## Backups and cloud sync
 
@@ -134,7 +139,7 @@ The paper count sheets, kept on the phone and in the cafe's database (backed up,
 ## Folder layout
 - `index.html` opens the home page. It stays in the top folder so the old address and installed apps keep working. `404.html` sends old page addresses (like `pos.html`) to the new place.
 - `sw.js` is the offline helper. It must stay in the top folder. `firestore.rules` is for the Firebase console.
-- `apps/` has one folder for each screen (Inventory is a small app of its own, with `js/` and `css/` inside `apps/inventory/`): home, pos, receipts, shift, inventory, recipes, menu, expenses, money-counter, calendar, analytics, checks, data, settings, printers, security, sync, qr-print and public-menu. Files that only one screen uses sit in that screen's folder (for example `apps/pos/barcodes.js`).
+- `apps/` has one folder for each screen (Inventory is a small app of its own, with `js/` and `css/` inside `apps/inventory/`): home, pos, receipts, shift, inventory, recipes, menu, expenses, money-counter, calendar, analytics, checks, data, settings, printers, security, sync, qr-print, public-menu and kitchen. Files that only one screen uses sit in that screen's folder (for example `apps/pos/barcodes.js`).
 - `shared/js` is code used by more than one screen (data, shifts, sync, printing, PIN). `shared/css` is the look. `shared/icons` is pictures and app icons.
 - `docs/` has the barcode menu PDF. `tools/` has the script that makes it. `tests/` has all the tests.
 - Every screen is at the same depth (`apps/<name>/`), so links between screens look like `../shift/`. After you add or change a file, raise `CACHE` in `sw.js` and add the file to its list.
@@ -146,6 +151,33 @@ The paper count sheets, kept on the phone and in the cafe's database (backed up,
 - Publish again after you change a price or mark something out of stock. The Menu app tells you when the published page is behind.
 - Before the first publish, put the rules from `firestore.rules` in the Firebase console (Firestore, Rules) and put your own emails in the `staff()` list. This also locks the other cafe data to those accounts. Check in the Rules Playground first.
 - The QR code opens the address of the site where you printed it. If the site address changes, print new codes.
+
+## Kitchen screen setup
+
+The kitchen screen is a second tablet in the kitchen, with its screen shown on a monitor through HDMI. It shows the food of each order as a ticket. The POS sends the tickets through the cloud, so the kitchen tablet needs internet and a staff account.
+
+1. **Add the staff email.** In the Firebase console, open Firestore, and in the `staff` list add a line for the kitchen account: the document ID is the Google email in lowercase, and the field `role` is `cashier` (or `manager`). If the rules are not yet published, publish the new `firestore.rules` first (Firestore, Rules).
+2. **Sign in on the tablet.** Open the Sync page on the kitchen tablet and sign in with that account. Then open the Kitchen page (Home, Kitchen).
+3. **Add to Home screen.** In the browser menu choose Add to Home screen (or Install app). It then opens full screen like the other apps.
+4. **Keep the screen awake.** The page asks the browser to keep the screen on. The line at the top says **Screen stays on**. If it says **Screen may sleep**, turn off the sleep setting of the tablet (Display, Screen timeout: never) and keep it plugged in.
+5. **The monitor.** Connect the HDMI cable and choose Mirror displays (not Extend), with the tablet in landscape. The three tickets sit side by side on a wide screen. Tickets stay in the order they came in.
+6. **If the screen shows a message instead of tickets:** *Not signed in* means open Sync and sign in. *Not on the staff list* means the email is missing from `staff` (step 1). *Checking the staff list* means connect to the internet once and open the page again.
+
+What the kitchen sees:
+- **Three tickets at a time.** Any others show as **+N in queue** under them.
+- **DINE IN / TAKE OUT**, the beeper, table or queue number, the receipt number, the time and the age in minutes. A ticket turns **red after 60 minutes**.
+- **Done** takes the ticket off the board. **Recall** lists the last 5 done tickets; **Put back** brings one back.
+- **UPDATED** (yellow): the order was corrected. Changed or new items are highlighted, and items taken out are struck through as **CANCELLED**.
+- **VOID** (red): the order was marked corrected or deleted in the POS. Do not make it.
+
+Test it once before the first service:
+1. On the POS, sell a Mocha (food) and a Latte (drink). Charge it. The done screen should say Sent to kitchen.
+2. On the kitchen screen, the ticket shows only the Mocha, within a few seconds. Press Done. It leaves the board and the count goes down.
+3. Press Recall and Put back. The ticket is back on the board.
+4. On the POS, open Orders, the sale, Correct order, change the Mocha to two, and charge. The kitchen ticket shows UPDATED with the Mocha highlighted.
+5. Mark another food order corrected. Its ticket shows the red VOID banner.
+
+Limits: a ticket changed on two phones at the same moment keeps the version saved last. Only the last 30 done tickets are kept, so Recall works for the most recent ones. Tickets go to the kitchen screen, not to a printer; the Print Kitchen Copy button on the POS is the paper backup.
 
 ## Dates and time
 
@@ -159,4 +191,4 @@ All dates and times use Philippine time (Asia/Manila), whatever the device's own
 - When a file changes, raise the version number in `sw.js` so phones load the new files. The app now opens from the phone's saved copy first (fast on weak internet) and updates in the background, so a new version shows on the second open unless the version number is raised.
 - `shared/js/guard.js` holds the PIN approval and the activity log.
 - `shared/js/menu-snapshot.js` builds the public menu copy, `apps/public-menu/` shows it, `apps/qr-print/` prints the QR cards, `apps/qr-print/qrcode.js` is the MIT licensed QR library (see `apps/qr-print/qrcode-LICENSE.txt`).
-- Tests: open `tests/index.html`, or run `node tests/tests-money.js`, `node tests/tests-shift.js`, `node tests/tests-storage.js`, `node tests/tests-public.js`, `node tests/tests-sync.js`, `node tests/tests-inventory.js`. The page tests (jsdom) do not run ES modules, so the Inventory screen itself is only checked to load; try it in a browser after changing `apps/inventory/js`.
+- Tests: open `tests/index.html`, or run `node tests/tests-kitchen.js` and `node tests/tests-kitchen-pos.js` (kitchen tickets, the POS kitchen flow), `node tests/tests-money.js`, `node tests/tests-shift.js`, `node tests/tests-storage.js`, `node tests/tests-public.js`, `node tests/tests-sync.js`, `node tests/tests-inventory.js`. The page tests (jsdom) do not run ES modules, so the Inventory screen itself is only checked to load; try it in a browser after changing `apps/inventory/js`.

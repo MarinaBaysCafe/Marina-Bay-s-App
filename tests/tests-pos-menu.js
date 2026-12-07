@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Marina Bay's Cafe. All rights reserved. */
-/* POS update: corrections instead of refunds, menu sections with option groups, receipts grouped by category, Out of stock.
+/* POS update: corrections instead of refunds, menu sections with option groups, receipts grouped by section, Out of stock.
    Runs the real shared/js files with a fake storage (no jsdom). Run with:  node tests/tests-pos-menu.js */
 var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..'), store = {};
@@ -127,44 +127,50 @@ test('the order line keeps the chosen options and the section name, and a rename
   eq([s.lines[0].cn, s.lines[0].sel], ['Coffee', [{ g: 'Type', v: 'Iced' }, { g: 'Sugar', v: 'Less' }]]);
   var p = fakeP(); S.saleReceipt(p, s); var t = p.out.join('\n'); yes(/T:  12 oz/.test(t) && /T:  Iced/.test(t) && /T:  Less/.test(t), 'choices print under the item: ' + t);
 });
-test('lines group by category in the order of the category list, extras with no clear category go to Other, a deleted section keeps its saved category', function () {
+test('categories (Drinks, Food, Pastries...) are the user\'s own list: an older menu gets its list from the sections, in the order they first appear', function () {
+  boot({ marinabays_menu_v1: { categories: [{ id: 'a', name: 'Hot', group: 'Drinks' }, { id: 'b', name: 'Cakes', group: 'Pastries' }, { id: 'c', name: 'Iced', group: 'drinks' }, { id: 'd', name: 'Mains', group: 'Food' }, { id: 'e', name: 'Misc' }], items: [] } });
+  eq(global.MBData.groupNames(), ['Drinks', 'Pastries', 'Food']);                 // same name in another case is one category; no category is not a category
+});
+test('the user can put the categories in any order, and a category with no sections is kept', function () {
+  boot({ marinabays_menu_v1: { categories: [{ id: 'a', name: 'Hot', group: 'Drinks' }, { id: 'd', name: 'Mains', group: 'Food' }], items: [], groups: ['Food', 'Pastries', 'Drinks'] } });
+  eq(global.MBData.groupNames(), ['Food', 'Pastries', 'Drinks']);
+});
+test('lines group by CATEGORY (Drinks, Food...), in the category order, with no category last under Other', function () {
   var S = boot({ marinabays_menu_v1: MENU });
   var extra = { name: 'Extra shot', opt: '', price: 30, qty: 1, addons: [], k: 'ex|g|a' };
-  var g = S.groupLines([croissant(), extra, latte(), croissant()]);
-  eq(g.map(function (x) { return [x.name, x.ix]; }), [['Drinks', [2]], ['Food', [0, 3]], ['Other', [1]]]);
-  eq(S.groupLines([{ name: 'Old', cat: 'gone', cg: 'Retired', qty: 1, price: 1 }, latte()]).map(function (x) { return x.name; }), ['Drinks', 'Retired']);
-  eq(S.groupLines([{ name: 'Old', cat: 'gone', qty: 1, price: 1 }]).map(function (x) { return x.name; }), ['Other']);
+  eq(S.groupLines([croissant(), extra, latte(), croissant()]).map(function (x) { return [x.name, x.ix]; }), [['Drinks', [2]], ['Food', [0, 3]], ['Other', [1]]]);
+  var m = JSON.parse(JSON.stringify(MENU)); m.categories.push({ id: 'c3', name: 'Cakes', group: 'Pastries', sizes: [], lid: 'none' }); m.categories.push({ id: 'c4', name: 'Loose', group: '', sizes: [], lid: 'none' }); m.groups = ['Pastries', 'Drinks', 'Food'];
+  S = boot({ marinabays_menu_v1: m });
+  var cake = { name: 'Cake', opt: '', price: 90, qty: 1, addons: [], cat: 'c3', k: 'k' }, loose = { name: 'Thing', opt: '', price: 5, qty: 1, addons: [], cat: 'c4', k: 't' };
+  eq(S.groupLines([loose, croissant(), latte(), cake]).map(function (x) { return x.name; }), ['Pastries', 'Drinks', 'Food', 'Other']);
+  eq(S.groupLines([latte(), latte({ name: 'Mocha', itemId: 'i1', cat: 'c1' })]).map(function (x) { return [x.name, x.ix]; }), [['Drinks', [0, 1]]]);       // two sections of one category are one group
   eq(S.groupLines([]), []);
 });
-test('category list: the owner order decides the print order, names are not case sensitive, a section with no category is Other', function () {
-  var M2 = JSON.parse(JSON.stringify(MENU)); M2.groups = ['Food', 'Drinks', 'Pastries'];
-  M2.categories.push({ id: 'c3', name: 'Cakes', group: 'pastries', sizes: [], lid: 'none' }, { id: 'c4', name: 'Misc', group: '', sizes: [], lid: 'none' });
-  M2.items.push({ id: 'i3', cat: 'c3', name: 'Brownie', desc: '', options: [{ label: 'Regular', price: 50 }] }, { id: 'i4', cat: 'c4', name: 'Water', desc: '', options: [{ label: 'Regular', price: 20 }] });
-  var S = boot({ marinabays_menu_v1: M2 }), D = global.MBData;
-  var brownie = { name: 'Brownie', opt: '', price: 50, qty: 1, addons: [], cat: 'c3', itemId: 'i3', k: 'i3|0||' }, water = { name: 'Water', opt: '', price: 20, qty: 1, addons: [], cat: 'c4', itemId: 'i4', k: 'i4|0||' };
-  eq(D.groupNames(), ['Food', 'Drinks', 'Pastries']);
-  eq(S.groupLines([water, latte(), brownie, croissant()]).map(function (x) { return x.name; }), ['Food', 'Drinks', 'pastries', 'Other']);
+test('a deleted section or renamed category: the line keeps the category it was sold under', function () {
+  var S = boot({ marinabays_menu_v1: MENU });
+  var g = S.groupLines([{ name: 'Old', cat: 'gone', cg: 'Retired', qty: 1, price: 1 }, latte(), { name: 'Old2', cat: 'gone2', qty: 1, price: 1 }]);
+  eq(g.map(function (x) { return x.name; }), ['Drinks', 'Retired', 'Other']);
+  S.start(0, 'Ana'); var sold = sellL(S, [latte()]); eq(sold.lines[0].cg, 'Drinks');
 });
-test('category list: an old menu with no list takes the order from its sections', function () {
-  boot({ marinabays_menu_v1: MENU }); var D = global.MBData;
-  eq(D.getMenu().groups, undefined); eq(D.groupNames(), ['Drinks', 'Food']);
-});
-test('category list: renaming a category is read from the section, an old sale keeps the category it was sold under', function () {
-  var S = boot({ marinabays_menu_v1: MENU }); S.start(0, 'Ana'); var D = global.MBData;
-  var s = sellL(S, [croissant(), latte()]); eq([s.lines[0].cg, s.lines[1].cg], ['Food', 'Drinks']);
-  D.cat('c2').group = 'Bakery'; D.getMenu().groups = ['Drinks', 'Bakery'];
-  eq(S.groupLines(s.lines).map(function (x) { return x.name; }), ['Drinks', 'Bakery']);
-  D.getMenu().categories = D.getMenu().categories.filter(function (c) { return c.id !== 'c2'; });
-  eq(S.groupLines(s.lines).map(function (x) { return x.name; }), ['Drinks', 'Food']);
-});
-test('receipt: more than one category gets a heading each and a dashed line between; one category prints plain', function () {
-  var S = boot({ marinabays_menu_v1: MENU }); S.start(0, 'Ana');
-  var two = sellL(S, [croissant(), latte()]); var p = fakeP(); S.saleReceipt(p, two); var o = p.out;
-  var iD = o.indexOf('T:DRINKS'), iF = o.indexOf('T:FOOD');
-  yes(iD > -1 && iF > iD, 'headings in category order'); yes(o.slice(iD, iF).some(function (x) { return /^-+$/.test(x) || x === '---'; }) || o.slice(iD, iF).join('').indexOf('--') > -1, 'a dashed line between: ' + o.join(' / '));
+test('receipt: order, then Drinks, a dashed line, Food, a dashed line, Other... (a heading for each category, a dashed line between)', function () {
+  var m = JSON.parse(JSON.stringify(MENU)); m.categories.push({ id: 'c3', name: 'Loose', group: '', sizes: [], lid: 'none' }); m.items.push({ id: 'i9', cat: 'c3', name: 'Thing', options: [{ label: 'x', price: 5 }] });
+  var S = boot({ marinabays_menu_v1: m }); S.start(0, 'Ana');
+  var thing = { name: 'Thing', opt: '', price: 5, qty: 1, addons: [], cat: 'c3', itemId: 'i9', k: 'i9|0||' };
+  var sale = sellL(S, [thing, croissant(), latte()]); var p = fakeP(); S.saleReceipt(p, sale); var o = p.out;
+  var iD = o.indexOf('T:DRINKS'), iF = o.indexOf('T:FOOD'), iO = o.indexOf('T:OTHER');
+  yes(iD > -1 && iF > iD && iO > iF, 'Drinks, Food, Other in that order: ' + o.join(' / '));
+  yes(o.slice(iD, iF).some(function (x) { return /^--/.test(x); }) && o.slice(iF, iO).some(function (x) { return /^--/.test(x); }), 'a dashed line between each category');
   var one = sellL(S, [latte(), latte({ qty: 2, k: 'i1|0|||2' })]); var q = fakeP(); S.saleReceipt(q, one);
   yes(q.out.indexOf('T:DRINKS') < 0, 'no heading with one category');
+  var sec = sellL(S, [latte(), latte({ name: 'Mocha', itemId: 'i1', k: 'k2' })]); var r2 = fakeP(); S.saleReceipt(r2, sec); yes(r2.out.indexOf('T:DRINKS') < 0, 'two sections of one category print as one');
   var ord = fakeP(); S.orderReceipt(ord, [croissant(), latte()], { type: 'dine', q: 1 }); yes(ord.out.indexOf('T:DRINKS') > -1 && ord.out.indexOf('T:FOOD') > -1, 'the printed order ticket is grouped too');
+});
+test('the Menu editor manages categories: add, rename (its sections follow), delete, reorder, and a section picks one', function () {
+  var h = read('apps/menu/index.html');
+  yes(/id="addGrp"/.test(h) && /data-gup=/.test(h) && /data-gdn=/.test(h) && /data-grm=/.test(h) && /class="field gname"/.test(h), 'categories list with move and remove');
+  yes(/M\.categories\.forEach\(function \(c\) \{ if \(\(c\.group \|\| ''\)\.toLowerCase\(\) === old\.toLowerCase\(\)\) c\.group = nu; \}\)/.test(h), 'renaming a category renames it on its sections');
+  yes(/<select class="field" id="cGroup">/.test(h) && /__new/.test(h), 'the section picks from the list, or makes a new one');
+  var cl = read('shared/js/cloud.js'); yes(/if \(Array\.isArray\(o\.groups\) && o\.groups\.length\) m\.groups = S\(o\.groups\)/.test(cl) && /groups: jparse\(m\.groups\)/.test(cl), 'the category list syncs with the menu');
 });
 
 /* ================= out of stock ================= */
@@ -221,7 +227,7 @@ test('POS: option choices are in the item sheet, the editor, the cart and the ba
   var h = read('apps/pos/index.html');
   yes(/ogHtml\(it, sel\.og, 'data-og'\)/.test(h) && /ogHtml\(it, edS\.og, 'data-eog'\)/.test(h), 'picker and editor');
   yes(/l\.sel \|\| \[\]\)\.forEach\(function \(x\) \{ if \(x\.v\) meta\.push\(x\.v\)/.test(h), 'cart shows the choices');
-  yes(/S\.groupLines\(cart\)/.test(h) && !/S\.isDrink\(l\) \? drinkIx/.test(h), 'cart grouped by category through groupLines');
+  yes(/S\.groupLines\(cart\)/.test(h) && !/S\.isDrink\(l\) \? drinkIx/.test(h), 'cart grouped by section, not Food and Drinks');
   yes(/ogFields\(it, defaultOg\(it\)\)/.test(h), 'barcode adds the first choices');
 });
 test('no page, script or printout still says Refund (only the migration notes and payment reference numbers keep the old names)', function () {

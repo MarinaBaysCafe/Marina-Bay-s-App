@@ -120,6 +120,14 @@ test('one phone deletes an expense, the other adds one: the delete stays and the
   x.A.goOnline(); await settle([x.A, x.B]); x.B.goOnline(); await settle([x.A, x.B]);
   eq(days(x.A, D1), ['e2', 'e3']); eq(days(x.B, D1), ['e2', 'e3']);
 });
+test('the order of the categories (Drinks, Food...) travels with the menu and a reorder on one phone reaches the other', async function () {
+  var K = 'marinabays_menu_v1', cats = [{ id: 'a', name: 'Hot', group: 'Drinks' }, { id: 'b', name: 'Mains', group: 'Food' }];
+  var x = await pair(100, []);
+  x.A.set(K, { categories: cats, items: [], addonGroups: [], groups: ['Drinks', 'Food'] }); await settle([x.A, x.B]);
+  eq(x.B.get(K).groups, ['Drinks', 'Food']);
+  x.B.set(K, { categories: cats, items: [], addonGroups: [], groups: ['Food', 'Pastries', 'Drinks'] }); await settle([x.A, x.B]);
+  eq(x.A.get(K).groups, ['Food', 'Pastries', 'Drinks']);
+});
 var CFGK = 'marinabays_config_v1';
 test('a changed setting on one phone reaches the other, and the other phone does not upload its old copy over it', async function () {
   var x = await pair(100, []);

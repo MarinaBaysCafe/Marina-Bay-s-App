@@ -108,14 +108,15 @@
         (o.categories || []).forEach(function (c) { m['cat:' + c.id] = S(c); });
         (o.items || []).forEach(function (i) { m['item:' + i.id] = S(i); });
         (o.addonGroups || []).forEach(function (g) { m['grp:' + g.id] = S(g); });
-        m.ord = S({ cats: ids(o.categories), items: ids(o.items), grps: ids(o.addonGroups), gn: Array.isArray(o.groups) ? o.groups : undefined });
+        m.ord = S({ cats: ids(o.categories), items: ids(o.items), grps: ids(o.addonGroups) });
+        // the categories of items (Drinks, Food...) in their order. Only a list that was set is sent: a phone that never set one has nothing
+        // to say, so the list of the phone that did reaches it (an empty default must not win over a real list)
+        if (Array.isArray(o.groups) && o.groups.length) m.groups = S(o.groups);
         return m;
       },
       from: function (m) {
         var od = ord(m);
-        var r = { categories: ordered(collect(m, 'cat:'), od.cats), items: ordered(collect(m, 'item:'), od.items), addonGroups: ordered(collect(m, 'grp:'), od.grps) };
-        if (Array.isArray(od.gn)) r.groups = od.gn;       // the category list (Drinks, Food...) in receipt order
-        return r;
+        return { categories: ordered(collect(m, 'cat:'), od.cats), items: ordered(collect(m, 'item:'), od.items), addonGroups: ordered(collect(m, 'grp:'), od.grps), groups: jparse(m.groups) || [] };
       }
     },
     inventory: {
@@ -233,6 +234,13 @@
       key: 'marinabays_avail_v1', coll: 'sync_avail',
       to: function (o) { var m = {}; Object.keys(o || {}).forEach(function (id) { if (o[id] && typeof o[id] === 'object') m['i:' + id] = S(o[id]); }); return m; },
       from: function (m) { return collect(m, 'i:'); }
+    },
+    // Kitchen tickets (the food of each order, for the kitchen screen). One record per ticket, so a ticket changed on one phone
+    // does not overwrite the others. The newest save wins for a ticket that two phones change at the same time.
+    kitchen: {
+      key: 'marinabays_kitchen_v1', coll: 'sync_kitchen',
+      to: function (o) { var m = {}; (o.tickets || []).forEach(function (t) { if (t && t.id) m['tk:' + t.id] = S(t); }); return m; },
+      from: function (m) { var list = Object.values(collect(m, 'tk:')); list.sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); return { tickets: list }; }
     },
     expenses: {
       key: 'marinabays_expenses_v1', coll: 'sync_expenses',
@@ -606,6 +614,8 @@
     onStatus: function (f) { listeners.push(f); },
     names: NAMES.slice(),
     pending: pendingCounts,
+    // true once this phone has read the list from the cloud at least once (before that, pending() is not meaningful)
+    ready: function (n) { return !!(meta.ds[n] && meta.ds[n].init); },
     publishMenu: async function (json) {
       if (!user) throw new Error('Sign in on the Sync page first.');
       if (!backend || !backend.publishMenu) throw new Error('Publishing is not available here.');

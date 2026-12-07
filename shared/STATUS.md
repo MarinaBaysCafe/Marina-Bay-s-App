@@ -71,4 +71,20 @@ cloud.js: new list avail (sync_avail). Fixed classify: for lists that keep only 
 
 guard.js and security.js: the manager PIN is asked for delete, correct, mark corrected and manual discount (refund is gone from the list). sheets.js: Status is Corrected, the column is Corrected at, and the option choices come first in the Add-ons column; the sheet's old Refunded rows are replaced when an order is sent again (Send past orders does all). menu-snapshot.js: the public menu marks out of stock items from the same list. checks.js, daily-inv.js, vault.js: renamed fields.
 
-(7 December 2026) app-data.js: groupNames() gives the category list (menu.groups, then any category a section uses). shift-lib.js: groupOf() and groupLines() group by category, makeSale saves cg on each line. cloud.js: the menu's category list travels in the menu order record (gn). Nothing is written when the menu is read.
+Categories (7 December 2026): app-data.js has mergeGroups and groupNames (the ordered list of categories, kept in menu.groups and filled from the sections; saveMenu keeps it complete). shift-lib.js groupLines now groups by the category of the section (cat.group), in the order of groupNames, with no category last under Other; lines keep cg (the category when sold) next to cn (the section). cloud.js: the menu sends its category list as one record (groups) only when the list is not empty. Fixes the earlier note that said groupLines groups by section.
+
+Update on 7 December 2026: kitchen tickets and the cloud list
+
+shared/js/kitchen.js (new): MBKitchen. Tickets for the kitchen: send (after an order is saved; a corrected order updates the same ticket), voidOrder (mark corrected, delete, deleted shift), markDone, recall (last 5), recent, open, status (off, signedout, none, sending, sent, failed) for the POS line, retry, diffLines (changes between two versions of the food). Only food goes to the kitchen (MBShift.foodLines).
+
+shift-lib.js: receipt number #<shift>-<queue>-<MMDDYY> for new orders (receiptNo, isNewNo); queue high-water per shift on this phone (qhw in marinabays_device_v1, so a deleted order's queue number is not reused); seqCommit and renumber leave the new numbers alone. Type text on receipts and tickets is bold and capital (DINE IN, TAKE OUT). saleReceipt takes an optional label (BAR COPY). New kitchenReceipt (food only, with options and notes, no logo). markCorrected takes a third argument, replaced: a corrected order that a new order replaces is not voided (its kitchen ticket is updated). markCorrected, deleteSale and deleteShift void the kitchen ticket. New exports: foodLines, receiptNo, isNewNo, kitchenReceipt.
+
+cloud.js: new list kitchen (key marinabays_kitchen_v1, collection sync_kitchen, one record per ticket). New MBCloud.ready(list) (true once the list has been read from the cloud on this phone).
+
+Files touched: kitchen.js (new), shift-lib.js, cloud.js.
+Data touched: marinabays_kitchen_v1 (new), marinabays_device_v1 (queue counter per shift).
+
+Before you rely on it:
+- Test a sale, a correction, a mark corrected and a delete on two phones (one POS, one kitchen tablet). Check that the kitchen sees the ticket and the VOID and UPDATED banners.
+- Check that an old receipt still reprints with its old number, and that a new one has the new form.
+- The kitchen food rule is "not a drink group" (see apps/kitchen/STATUS.md).

@@ -50,8 +50,19 @@
   /* Older menus have no option groups. They are filled in memory when the menu is read (nothing is written, so a cashier phone never
      tries to save the menu): every section gets optionGroups = [], every item a desc. A section's other fields (group, lid, sizes, note)
      and every item, size and price stay exactly as they were. */
+  /* The categories of items (Drinks, Food, Pastries... the user's own words): an ordered list of names. A section points at one of them with
+     its group field. The list is kept in the menu and is filled from the sections, so an older menu (where the group was just typed on each
+     section) gets its list in the order the groups first appear. The receipt and the order list items under these, in this order. */
+  function mergeGroups(list, cats) {
+    var out = [], seen = {};
+    function add(n) { n = String(n == null ? '' : n).trim().slice(0, 30); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; out.push(n); } }
+    (Array.isArray(list) ? list : []).forEach(add);
+    (cats || []).forEach(function (c) { add(c.group); });
+    return out;
+  }
   function normMenu(m) {
     m.addonGroups = m.addonGroups || [];
+    m.groups = mergeGroups(m.groups, m.categories);
     m.categories.forEach(function (c) {
       if (!Array.isArray(c.optionGroups)) c.optionGroups = [];
       c.optionGroups.forEach(function (g) { if (!g.id) g.id = uid('og'); if (!Array.isArray(g.choices)) g.choices = []; if (g.req === undefined) g.req = true; });
@@ -69,6 +80,7 @@
   var menu = loadMenu();
   function writeMenu() { try { localStorage.setItem(MENU_KEY, JSON.stringify(menu)); return true; } catch (e) { return false; } }
   function saveMenu() {
+    menu.groups = mergeGroups(menu.groups, menu.categories);
     var st = stored(MENU_KEY);
     if (st) { mergeById(menu.categories, st.categories); mergeById(menu.items, st.items); mergeById(menu.addonGroups, st.addonGroups); }
     dropGone(menu.categories); dropGone(menu.items); dropGone(menu.addonGroups);
@@ -77,19 +89,11 @@
   function resetMenu() { clearGone(); menu = normMenu(defaultMenu()); writeMenu(); return menu; }
   function setMenu(m) { clearGone(); menu = normMenu(m); return writeMenu(); }
   function getMenu() { return menu; }
-  /* The categories (Drinks, Food, Pastries...) in the order they print on receipts. The list is menu.groups, then any category a section uses
-     that is not in the list yet (older menus have no list, so it comes from the sections in their order). Nothing is written here. */
-  function groupNames() {
-    var out = [], seen = {};
-    function add(n) { n = String(n == null ? '' : n).trim(); var k = n.toLowerCase(); if (n && !seen[k]) { seen[k] = 1; out.push(n); } }
-    (Array.isArray(menu.groups) ? menu.groups : []).forEach(add);
-    menu.categories.forEach(function (c) { add(c.group); });
-    return out;
-  }
 
   function cat(id) { return menu.categories.filter(function (c) { return c.id === id; })[0] || null; }
   function item(id) { return menu.items.filter(function (i) { return i.id === id; })[0] || null; }
   function itemsIn(catId) { return menu.items.filter(function (i) { return i.cat === catId; }); }
+  function groupNames() { menu.groups = mergeGroups(menu.groups, menu.categories); return menu.groups.slice(); }
   // the choices a section asks for on every order of its items (for example Type: Hot or Iced). Only groups with a name and a choice.
   function optionGroupsFor(catId) {
     var c = cat(catId);
@@ -202,9 +206,9 @@
 
   window.MBData = {
     uid: uid, clone: clone, markGone: markGone, mergeById: mergeById, peso: peso, pesoShort: pesoShort, esc: esc, download: download, todayPH: todayPH, toast: toast,
-    getMenu: getMenu, groupNames: groupNames, setMenu: setMenu, saveMenu: saveMenu, resetMenu: resetMenu, defaultMenu: defaultMenu,
+    getMenu: getMenu, setMenu: setMenu, saveMenu: saveMenu, resetMenu: resetMenu, defaultMenu: defaultMenu,
     cat: cat, item: item, itemsIn: itemsIn, addonsFor: addonsFor, optionGroupsFor: optionGroupsFor, priceText: priceText, plainOption: plainOption,
-    isOut: isOut, setOut: setOut, outCount: outCount, reloadAvail: reloadAvail, normMenu: normMenu,
+    groupNames: groupNames, isOut: isOut, setOut: setOut, outCount: outCount, reloadAvail: reloadAvail, normMenu: normMenu,
     reloadInventory: reloadInventory, getInventory: getInventory, setInventory: setInventory, saveInventory: saveInventory, resetInventory: resetInventory,
     getRecipes: getRecipes, setRecipes: setRecipes, saveRecipes: saveRecipes, recipeCost: recipeCost
   };

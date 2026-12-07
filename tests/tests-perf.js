@@ -26,6 +26,8 @@ var K = require('./jsdom-kit'), ok = K.ok;
   // a new sale, through the real screens
   K.click(w, d.getElementById('openCart')); await K.sleep(20); K.click(w, d.getElementById('chargeBtn')); await K.sleep(20);
   t0 = w.performance.now(); K.click(w, d.getElementById('payGo')); await K.sleep(60); var tSale = w.performance.now() - t0 - 60;
+  for (var rb = 0; rb < 2; rb++) { await K.sleep(20); var cb = d.querySelector('[data-cb="1"]'); if (!cb) break; K.click(w, cb); }   // Charge: read-back and payment pop-ups
+  await K.sleep(40);
   var last = S.sales()[S.sales().length - 1];
   ok(S.sales().length === N + 1 && last.net === 240 && /Sale saved/.test(d.getElementById('sheet').textContent), 'busy shop: new sale saved with ' + N + ' orders already stored');
   ok(tSale < 600, 'busy shop: the sale took about ' + Math.max(0, Math.round(tSale)) + ' ms to save (under 600)');

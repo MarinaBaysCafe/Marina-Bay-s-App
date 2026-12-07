@@ -51,6 +51,8 @@ async function open(lines) { var dom = await K.open('apps/pos/', { wait: 900, se
   K.type(w, d.getElementById('pm-cash'), '245');
   ok(lab() === 'Change' && Number(val()) === 0 && !d.getElementById('chgBox').classList.contains('warn'), 'paid exactly 245: Change 0, not marked');
   K.type(w, d.getElementById('pm-cash'), '500'); K.click(w, d.getElementById('payGo')); await sleep(80);
+  for (var rb = 0; rb < 2; rb++) { await sleep(20); var cb = d.querySelector('[data-cb="1"]'); if (!cb) break; K.click(w, cb); }   // Charge: read-back and payment pop-ups
+  await sleep(40);
   var s = w.MBShift.sales()[w.MBShift.sales().length - 1];
   ok(s && s.net === 245 && s.tend === 500 && s.change === 255, 'paid 500 for 245: sale saved with change 255');
   ok(/Change/.test(d.querySelector('.bigchg-l').textContent) && /255/.test(d.querySelector('.bigchg').textContent) && /245/.test(d.querySelector('.bigsub').textContent), 'the done screen shows the change big (255) and the total (245)');

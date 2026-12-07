@@ -187,37 +187,21 @@
     (list || []).forEach(function (l) { (isDrink(l) ? drinks : food).push(l); });
     return { food: food, drinks: drinks };
   }
-  /* The category (Drinks, Food, Pastries...) of a line: the category of its menu section, which the owner can change in the Menu app.
-     A line whose section was deleted keeps the category saved on it (cg). An Extra (like Extra shot) takes the category of its sections when
-     they all have the same one. Anything else is Other. */
-  function groupOf(l) {
-    try {
-      var cid = l.cat || (l.itemId && D.item(l.itemId) ? D.item(l.itemId).cat : ''), c = cid ? D.cat(cid) : null;
-      if (c) return String(c.group || '').trim() || 'Other';
-      if (l.cg) return String(l.cg);
-      if (cid) return 'Other';
-      var gs = (D.getMenu().addonGroups || []).filter(function (g) { return (g.items || []).some(function (a) { return a.name === l.name; }); });
-      if (gs[0] && gs[0].cats && gs[0].cats.length) {
-        var names = {}, n = 0, last = '';
-        gs[0].cats.forEach(function (id) { var x = D.cat(id), g = x ? String(x.group || '').trim() : ''; if (g && !names[g.toLowerCase()]) { names[g.toLowerCase()] = 1; n++; last = g; } });
-        if (n === 1) return last;
-      }
-    } catch (e) {}
-    return 'Other';
-  }
-  /* Lines grouped by category, in the order of the category list in the Menu app (what the cashier sees in the POS and on the receipt).
+  /* Lines grouped by the category of the item (Drinks, Food, Pastries... set on the section in the Menu app), in the order of the
+     categories in the menu. That is how the order and the receipt are laid out: a heading for each category and a dashed line between.
      Each group is { name, lines, ix } where ix are the positions of the lines in the list you gave (the POS needs them).
-     Inside a category the lines keep the order they were added. Other (no category) comes last. */
+     Anything with no category (a section without one, an extra such as Rice, a deleted section with no saved category) goes under Other,
+     last. A line keeps the category it had when it was sold (cg), so an old receipt prints right after a category is renamed or deleted. */
   function groupLines(list) {
-    var names = D.groupNames ? D.groupNames() : [], rank = {}, groups = [], by = {};
-    names.forEach(function (n, i) { rank[n.toLowerCase()] = i; });
+    var order = D.groupNames(), rank = {}, groups = [], by = {};
+    order.forEach(function (n, i) { rank[n.toLowerCase()] = i; });
     (list || []).forEach(function (l, i) {
-      var name = groupOf(l), key = name.toLowerCase(), g = by[key];
-      if (!g) { g = by[key] = { name: name, lines: [], ix: [], r: rank[key] !== undefined ? rank[key] : (key === 'other' ? 200000 : 100000) }; groups.push(g); }
+      var cid = l.cat || (l.itemId && D.item(l.itemId) ? D.item(l.itemId).cat : ''), c = cid ? D.cat(cid) : null;
+      var name = String((c ? c.group : l.cg) || '').trim() || 'Other', key = name.toLowerCase(), g = by[key];
+      if (!g) { g = by[key] = { name: name, lines: [], ix: [], r: key === 'other' && !(key in rank) ? 100000 : (key in rank ? rank[key] : 50000), n: groups.length }; groups.push(g); }
       g.lines.push(l); g.ix.push(i);
     });
-    return groups.map(function (g, n) { g.n = n; return g; }).sort(function (a, b) { return (a.r - b.r) || (a.n - b.n); })
-      .map(function (g) { return { name: g.name, lines: g.lines, ix: g.ix }; });
+    return groups.sort(function (a, b) { return (a.r - b.r) || (a.n - b.n); }).map(function (g) { return { name: g.name, lines: g.lines, ix: g.ix }; });
   }
   function tagNo(v) { var n = Math.floor(Number(v)); return isFinite(n) && n >= 1 && n <= 999 ? n : 0; }
 
@@ -233,8 +217,7 @@
       var o = { name: l.name, opt: l.opt || '', price: Number(l.price) || 0,
                addons: (l.addons || []).map(function (a) { return a.q ? { n: a.n, p: Number(a.p) || 0, q: a.q, u: Number(a.u) || 0 } : { n: a.n, p: Number(a.p) || 0 }; }),
                note: l.note || '', qty: l.qty, cup: cupName(l.opt), lid: lidName(cat, l.opt), cat: catId || '', itemId: itemId, optIdx: optIdx };
-      if (cat) o.cn = cat.name;                                   // the section name at the time of the sale
-      o.cg = groupOf(o);                                          // the category at the time of the sale (for receipts), so an old receipt prints right after a category is renamed or removed
+      if (cat) { o.cn = cat.name; if (cat.group) o.cg = cat.group; }   // the section and category at the time of the sale (for reprints)
       if (l.sel && l.sel.length) o.sel = l.sel.map(function (x) { return { g: String(x.g || ''), v: String(x.v || '') }; });   // the section's option choices, e.g. Type: Iced
       var da = pay.lineDisc ? Number(pay.lineDisc[li]) || 0 : 0;      // the discount chosen on this line (pesos)
       if (da > 0 && l.ld) { o.disc = da; o.dk = l.ld.kind; o.dv = Number(l.ld.value) || 0; o.dn = l.ld.name || ''; if (l.ld.id) o.di = l.ld.id; if (l.ld.reason) o.dr = l.ld.reason; }
@@ -252,12 +235,14 @@
     var cur = shifts.cur, mine = cur ? sales.sales.filter(function (s) { return s.shift === cur.no; }) : [], count = mine.length;
     mine.forEach(function (s) { if ((s.n || 0) > count) count = s.n; });   // highest order number so far, so a deleted order never makes two orders share a number
     var posNo = /(\d+)/.exec(cur && cur.pos ? cur.pos : posName()), prefix = '#' + (posNo ? posNo[1] : '1') + '-';
+    var now = Date.now(), q = nextQ();
+    var rno = cur ? receiptNo(cur.no, q, now) : prefix + seqPeek(prefix);     // new orders: #<shift>-<queue>-<MMDDYY>; no open shift keeps the old form
     var sale = { id: D.uid('sale'), type: pay.type === 'take' ? 'take' : 'dine', emp: cur ? cur.openedBy || '' : '', pos: cur && cur.pos ? cur.pos : posName(),
-             rno: prefix + seqPeek(prefix), t: Date.now(), shift: cur ? cur.no : null, n: count + 1, lines: lines, gross: gross, disc: disc, net: net,
+             rno: rno, t: now, shift: cur ? cur.no : null, n: count + 1, lines: lines, gross: gross, disc: disc, net: net,
              pay: nonCash === 0 ? 'cash' : (ca === 0 ? 'ewallet' : 'split'), ca: ca, pays: pays, discs: pay.discs || [],
              tend: r2(cashTend), change: r2(Math.max(0, cashTend - ca)), cor: 0 };
     if (cur && cur.id) sale.sid = cur.id;
-    sale.q = nextQ();                                                         // queue number, starts at 1 in each shift
+    sale.q = q;                                                               // queue number, starts at 1 in each shift
     if (pay.cust) sale.cust = String(pay.cust).trim().slice(0, 40);
     if (tagNo(pay.bp)) sale.bp = tagNo(pay.bp);                              // beeper number
     if (tagNo(pay.tb)) sale.tb = tagNo(pay.tb);                              // table number
@@ -266,6 +251,13 @@
     if (pay.vat) sale.vat = pay.vat;     // which shift (not just which number), to spot two shifts that used the same number
     return sale;
   }
+  /* New receipt number: #<shift no>-<queue no, 2 digits>-<MMDDYY> (Philippine date of the order), e.g. #50-01-120726.
+     The shift number and the queue number are unique together, so no other counter is needed. */
+  function receiptNo(shiftNo, q, t) {
+    var d = phDate(t).split('-'), qq = (Number(q) < 10 ? '0' : '') + Number(q);
+    return '#' + shiftNo + '-' + qq + '-' + d[1] + d[2] + d[0].slice(2);
+  }
+  function isNewNo(rno) { return /^#\d+-\d{2,}-\d{6}$/.test(String(rno || '')); }
   /* Receipt numbers: '#<pos>-<n>'. The last number used is kept on this phone (not synced, not in backups), so a number is never
      used twice, not after a delete, not after a reset, not after a restore. It also continues from the highest number in the saved orders. */
   function seqPeek(prefix) {
@@ -277,6 +269,7 @@
     return top + 1;
   }
   function seqCommit(rno) {
+    if (isNewNo(rno)) return;
     var m = /^(.*-)(\d+)$/.exec(String(rno || '')); if (!m) return;
     var dev = load(DEV_KEY, {}); dev.seq = dev.seq || {};
     if ((+dev.seq[m[1]] || 0) >= +m[2]) return;
@@ -284,6 +277,7 @@
   }
   // orders that share one receipt number: the earliest keeps it, the others get new numbers
   function renumber(rno) {
+    if (isNewNo(rno)) return 0;          // new numbers are unique by design (shift + queue)
     var same = sales.sales.filter(function (s) { return s.rno === rno; }).sort(function (a, b) { return a.t - b.t; });
     var m = /^(.*-)(\d+)$/.exec(String(rno || '')); if (same.length < 2 || !m) return 0;
     same.slice(1).forEach(function (s) { s.rno = m[1] + seqPeek(m[1]); seqCommit(s.rno); });
@@ -303,8 +297,17 @@
   // the queue number the next order of the open shift will get
   function nextQ() {
     var cur = shifts.cur, top = 0;
-    if (cur) sales.sales.forEach(function (s) { if (s.shift === cur.no) { var v = s.q || s.n || 0; if (v > top) top = v; } });
+    if (cur) {
+      top = Number((load(DEV_KEY, {}).qhw || {})[cur.no]) || 0;       // highest queue number this phone has used in the shift
+      sales.sales.forEach(function (s) { if (s.shift === cur.no) { var v = s.q || s.n || 0; if (v > top) top = v; } });
+    }
     return top + 1;
+  }
+  function qCommit(s) {
+    if (!s || !s.shift || !s.q) return;
+    var dev = load(DEV_KEY, {}); dev.qhw = dev.qhw || {};
+    if ((+dev.qhw[s.shift] || 0) >= s.q) return;
+    dev.qhw[s.shift] = s.q; try { localStorage.setItem(DEV_KEY, JSON.stringify(dev)); } catch (e) {}
   }
   /* Cups and lids go to the Inventory app after the shift is closed (see daily-inv.js). These are the dates to work out again. */
   function datesOf(no) {
@@ -315,21 +318,23 @@
   function invSync(dates) { try { if (window.MBDailyInv && dates && dates.length) window.MBDailyInv.syncDates(dates); } catch (e) {} }
   /* kept for the shift page: makes sure the closed shift's cups and lids are on the Inventory sheet (safe to call again) */
   function settleShift(no) { invSync(datesOf(no)); saveSales(); }
-  function addSale(s) { sales.sales.push(s); if (saveSales()) { seqCommit(s.rno); return true; } sales.sales = sales.sales.filter(function (x) { return x.id !== s.id; }); return false; }
+  // tell the kitchen screen (kitchen.js) that an order is no longer valid. Safe when the kitchen module is not loaded.
+  function kitchenVoid(id, why) { try { if (window.MBKitchen) window.MBKitchen.voidOrder(id, why); } catch (e) {} }
+  function addSale(s) { sales.sales.push(s); if (saveSales()) { seqCommit(s.rno); qCommit(s); return true; } sales.sales = sales.sales.filter(function (x) { return x.id !== s.id; }); return false; }
   /* Mark an order Corrected. No money is returned: the order stays on file, is marked Corrected and is left out of the sales totals,
      the cash drawer and the e-wallet totals. The right order (the right payment method, or the changed items) is recorded as a new order.
      returnStock (true): the cup and lid were not used, so the order no longer counts as cups and lids used (s.ret).
      Default false: a made drink already used its cup.
      The POS only offers this for orders of the open shift. An order of an earlier shift that was corrected in the old way is booked in
      the shift that was open then (s.corShift). */
-  function markCorrected(id, returnStock) {
+  function markCorrected(id, returnStock, replaced) {
     mergeSales();
     var s = sales.sales.filter(function (x) { return x.id === id; })[0], cur = shifts.cur;
     if (!s || s.cor) return false;
     s.cor = 1; s.corT = Date.now();
     if (cur && s.shift !== cur.no) s.corShift = cur.no;
     if (returnStock === true) s.ret = 1;
-    if (saveSales()) { if (s.ret) invSync([phDate(s.t)]); return true; }
+    if (saveSales()) { if (s.ret) invSync([phDate(s.t)]); if (!replaced) kitchenVoid(id, 'corrected'); return true; }
     s.cor = 0; delete s.corT; delete s.corShift; delete s.ret; return false;
   }
   /* Delete an order. Only orders of the shift that is still open (a closed shift's report is already fixed). */
@@ -337,18 +342,20 @@
     var s = sales.sales.filter(function (x) { return x.id === id; })[0], cur = shifts.cur;
     if (!s || !cur || s.shift !== cur.no) return false;
     goneSales[id] = 1; vaultGone(id);
-    sales.sales = sales.sales.filter(function (x) { return x.id !== id; }); return saveSales();
+    sales.sales = sales.sales.filter(function (x) { return x.id !== id; });
+    var ok = saveSales(); if (ok) kitchenVoid(id, 'deleted'); return ok;
   }
   /* Delete a closed shift and all of its orders. Expenses and the money counter are left alone. */
   function deleteShift(no) {
     var h = shifts.hist.filter(function (x) { return x.no === no; })[0]; if (!h) return false;
     var dates = datesOf(no);
-    sales.sales.forEach(function (x) { if (x.shift === no) { goneSales[x.id] = 1; vaultGone(x.id); } });
+    var gone = [];
+    sales.sales.forEach(function (x) { if (x.shift === no) { goneSales[x.id] = 1; vaultGone(x.id); gone.push(x.id); } });
     goneShifts[no] = 1;
     sales.sales = sales.sales.filter(function (x) { return x.shift !== no; });
     shifts.hist = shifts.hist.filter(function (x) { return x.no !== no; });
     var ok = saveSales() && saveShifts();
-    if (ok) invSync(dates);      // its cups and lids come off the Inventory sheet again
+    if (ok) { invSync(dates); gone.forEach(function (id) { kitchenVoid(id, 'deleted'); }); }      // cups and lids come off the Inventory sheet again; tickets go VOID
     return ok;
   }
   function salesOf(no) { return sales.sales.filter(function (s) { return s.shift === no; }); }
@@ -615,7 +622,7 @@
     if (o.q) { p.center('Queue no.'); p.center(String(o.q), { b: true, big: true }); }
     if (tagNo(o.bp) || tagNo(o.tb)) p.center([tagNo(o.bp) ? 'Beeper ' + tagNo(o.bp) : '', tagNo(o.tb) ? 'Table ' + tagNo(o.tb) : ''].filter(Boolean).join('   '), { b: true });
     if (o.cust) p.text('Customer: ' + o.cust);
-    p.text(typeText(o.type));
+    p.text(typeText(o.type).toUpperCase(), { b: true });
     p.rule('.');
   }
   // items: name and line total, then qty x price, then size, add-ons and note
@@ -649,7 +656,8 @@
     p.feed(1);
     p.row(when, no || '');
   }
-  function saleReceipt(p, s) {
+  function saleReceipt(p, s, opts) {
+    if (opts && opts.label) p.center(opts.label, { b: true, big: true });       // e.g. BAR COPY, on the bar copy only
     slipHead(p, { type: s.type, emp: s.emp, pos: s.pos, q: s.q, cust: s.cust, bp: s.bp, tb: s.tb });
     slipLines(p, s.lines);
     p.rule('.');
@@ -671,6 +679,25 @@
     if (s.cor) p.center('CORRECTED - NOT COUNTED', { b: true });
     slipFoot(p, fmtDT(s.t), s.rno || '#' + (sales.sales.indexOf(s) + 1));
   }
+  // kitchen copy of a sale: food only (drinks are left out), with the options and notes. Printed by hand, as a backup of the kitchen screen.
+  function kitchenReceipt(p, s, label) {
+    var food = splitLines(s.lines).food;
+    p.center(label || 'KITCHEN COPY', { b: true, big: true });
+    p.center(typeText(s.type).toUpperCase(), { b: true, big: true });
+    if (s.q) p.center('Queue no. ' + s.q, { b: true });
+    if (tagNo(s.bp) || tagNo(s.tb)) p.center([tagNo(s.bp) ? 'Beeper ' + tagNo(s.bp) : '', tagNo(s.tb) ? 'Table ' + tagNo(s.tb) : ''].filter(Boolean).join('   '), { b: true });
+    p.center(String(s.rno || ''));
+    p.rule('.');
+    food.forEach(function (l) {
+      p.text(l.qty + ' x ' + l.name, { b: true });
+      var extra = []; if (l.opt) extra.push(l.opt); (l.sel || []).forEach(function (x) { if (x.v) extra.push(x.v); }); (l.addons || []).forEach(function (a) { extra.push('+ ' + a.n); });
+      extra.forEach(function (x) { p.text('  ' + x, { indent: '    ' }); });
+      if (l.note) p.text('  Note: ' + l.note, { indent: '    ' });
+    });
+    p.rule('.');
+    p.center(fmtDT(s.t));
+    p.footer();
+  }
   // order slip printed before payment, from the POS cart
   function orderReceipt(p, cartLines, o) {
     var cur = shifts.cur, total = 0;
@@ -688,7 +715,7 @@
     sales: function () { return sales.sales; }, salesOf: salesOf, makeSale: makeSale, cashOf: cashOf, addSale: addSale, markCorrected: markCorrected, deleteSale: deleteSale, deleteShift: deleteShift, renumber: renumber, syncWarning: syncWarning,
     shifts: function () { return shifts; }, saveShifts: saveShifts, index: cachedIndex, day: day, month: month, settleShift: settleShift, current: current, start: start, close: close, report: report, lastActual: lastActual,
     lastStart: lastStart, saveSales: saveSales, posName: posName, setPosName: setPosName, lastUser: lastUser, countedCash: countedCash, expensesBetween: expensesBetween,
-    isDrink: isDrink, splitLines: splitLines, groupOf: groupOf, groupLines: groupLines, tagNo: tagNo,
-    reportReceipt: reportReceipt, saleReceipt: saleReceipt, orderReceipt: orderReceipt, typeText: typeText, cafe: cafe, nextQ: nextQ, correctPrompt: correctPrompt, modal: modal, ask: ask
+    isDrink: isDrink, splitLines: splitLines, groupLines: groupLines, tagNo: tagNo,
+    reportReceipt: reportReceipt, saleReceipt: saleReceipt, kitchenReceipt: kitchenReceipt, orderReceipt: orderReceipt, typeText: typeText, foodLines: function (lines) { return splitLines(lines).food; }, receiptNo: receiptNo, isNewNo: isNewNo, cafe: cafe, nextQ: nextQ, correctPrompt: correctPrompt, modal: modal, ask: ask
   };
 })();

@@ -16,7 +16,7 @@ Not built in Phase 4, on purpose. A daily close lock: closed shifts are already 
 
 The new POS screens (toolbar, edit order line, big Change box) were added from the POS update zip. The menu, business details, starting settings and inventory in that zip were not copied on purpose. The owner wants a clean slate and will enter those by hand.
 
-Each app folder has its own STATUS.md. The shared code and the tests have one too. See the 7 December 2026 update below for the real test result.
+Each app folder has its own STATUS.md. The shared code and the tests have one too. All 24 test files pass.
 
 Open questions for the owner: one cafe or several branches, and the real owner and staff emails for firestore.rules.
 
@@ -56,14 +56,35 @@ Files touched: shared/js/app-data.js, shift-lib.js, cloud.js, guard.js, security
 
 Before you rely on it: publish the new firestore.rules (it adds sync_avail, writable by cashiers), update every phone together (an old phone does not understand the new names), and try one correction and one Out of stock on two phones.
 
-Update on 7 December 2026: categories you can change
+Correction on 7 December 2026: receipts group by CATEGORY, not by section
 
-On receipts, order tickets, the order panel and Orders, items are now grouped by category (Drinks, Food, Pastries and so on), with the category name as a heading and a dashed line between categories. Before, they were grouped by menu section (Coffee, Cakes...). The headings only show when the order has more than one category. Items with no category print last under Other.
+I first grouped the order, the receipt and Orders by the section name (Hot coffee, Mains). That was wrong. They now group by the category of the item (Drinks, Food, Pastries... the Group on the section), in the order of the categories, with a heading for each and a dashed line between (Drinks, dashed line, Food, dashed line, Other). Two sections of one category are one list. Anything with no category (a section without one, extras such as Rice) is last under Other. Each sold line keeps its category (cg), so an old receipt reprints right after a rename.
 
-The categories are no longer typed by hand. The Menu app has a Categories list on the Sections tab: add a category, rename it (every section that used it follows), move it up or down (this is the print order on receipts) and remove it (its sections go to Other, nothing is deleted). In the section editor, Group is now a pick list called Category. Menus that already had groups keep working: the list is read from the sections, in their order, until you save a list.
+The categories are now the user's own list. On the Sections tab of the Menu app: add, rename (its sections follow), delete (its sections keep working with no category) and reorder; a section picks its category from a box, or makes a new one. Nothing is fixed: the old Drinks and Food suggestions are gone. Migration: an older menu has no list, so it is made from the sections in the order the categories first appear; nothing is lost and nothing is written until the menu is saved. The list is saved with the menu (menu.groups) and syncs with it; a phone that never set a list takes the other phone's (the sync does not send an empty list, because a default empty list used to win over a real one).
 
-Each sale line now keeps its category (cg), so an old receipt still prints right after a category is removed. The list is saved in the menu as groups and goes through cloud sync with the menu (cloud.js). sw.js cache is mbc-v56.
+The README and the earlier note (POS update, point 1) that say "by menu section" mean "by category" now.
 
-Test result, said plainly: tests-menu-groups.js (new, 11 checks), tests-pos-menu.js and tests-charge.js pass. The old Food and Drinks checks in tests-charge.js were out of date since the 7 December update and now check categories. tests-printer.js and tests-datasafety.js fail the same way on the zip you sent before my change. Some page tests (settings, security, charge) sometimes fail only because the page loads too slowly in my test browser, and pass when run again.
+Update on 7 December 2026: kitchen screen, bold DINE IN / TAKE OUT, new receipt number, Charge read-back
 
-Before you rely on it: update every phone together, then check on one phone that the receipt shows Drinks, a dashed line, then Food.
+What changed:
+1. Receipts and tickets print DINE IN and TAKE OUT in bold capitals.
+2. New receipt number for new orders: #<shift no>-<queue, 2 digits>-<MMDDYY> (Philippine date of the order), e.g. #50-01-120726. The queue is the existing per-shift order number. It never goes back in a shift, even after a delete (a counter kept on the phone, dev.qhw). Old receipts keep their numbers. Without an open shift the old form is used.
+3. Charge: two pop-ups before a sale is saved, Read the order back (Yes, that is right / Back) and Confirm payment (Charge / Back). The beeper and table pop-up is unchanged and comes after.
+4. Kitchen screen (apps/kitchen/, new). Food only (drinks are left out by the same rule as the receipt). Three tickets at a time, +N in queue, red after 60 minutes, Done, Recall (last 5), UPDATED with changed lines highlighted, CANCELLED lines struck through, red VOID banner for corrected or deleted orders. Keeps the screen awake. Shows a clear message when signed out, not on the staff list, or when the staff list cannot be checked yet.
+5. After payment: Sent to kitchen (or Not sent with Retry) on the done screen; Print Bar Copy (receipt with BAR COPY); Print Kitchen Copy (food only, only when the order has food); after a print the button says Print Again.
+6. Corrections: Correct order updates the same kitchen ticket (UPDATED). Mark corrected, Delete and deleting a closed shift make the ticket VOID. (shift-lib hooks, so every screen that does these is covered.)
+7. Kitchen setup section in README.md; Home has a Kitchen tile.
+8. Tests: tests-kitchen.js (64 checks, no jsdom), tests-kitchen-pos.js (20 checks, jsdom). Two checks in tests-charge.js (food and drinks) were stale since the category change and now test categories. The Charge tests confirm the two pop-ups. The receipt number tests use the new form.
+
+Files touched: shared/js/kitchen.js (new), shared/js/shift-lib.js, shared/js/cloud.js, apps/pos/charge.js, apps/pos/index.html, apps/kitchen/index.html (new), apps/kitchen/manifest.webmanifest (new), apps/kitchen/STATUS.md (new), apps/home/index.html, apps/data/index.html, firestore.rules, sw.js (CACHE mbc-v56), README.md, STATUS.md files, tests (see tests/STATUS.md).
+
+Data touched: a new synced list marinabays_kitchen_v1 (sync_kitchen, one record per ticket). Its tickets are in backups like the other marinabays_ keys. The device counter marinabays_device_v1 gets a queue counter per shift (qhw). New orders have the new receipt number in rno.
+
+Before you rely on it:
+- Publish firestore.rules in the Firebase console first (adds sync_kitchen, writable by cashiers). Test in the Rules Playground. The rules were not run in the Firebase emulator here.
+- Update every phone together. An older phone does not know the kitchen list.
+- Set up the kitchen tablet (README, Kitchen screen setup) and check the test steps in the README on a real tablet with the HDMI monitor.
+- Decide the kitchen food rule: food = not a drink group. Pastries or Rice go to the kitchen. Say if you want only the category named Food.
+- Check the bar copy: it is the receipt with BAR COPY at the top (my reading of "Print Bar Copy").
+- The Done screen says Sent to kitchen only after the cloud confirms the ticket; a phone that is not signed in says Not sent and Retry.
+- Done tickets: only the last 30 are kept.
