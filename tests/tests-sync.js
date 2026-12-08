@@ -34,7 +34,16 @@ function makeBackend(db, phone) {
       });
       return res;
     },
+    // a list read ONE time (no listener stays open). phone.readFail = an error code to throw, as a refused or failed read.
+    read: async function (c, since) {
+      (phone.readLog = phone.readLog || []).push(c);
+      if (phone.readFail) { var re = new Error('read failed'); re.code = phone.readFail; throw re; }
+      if (!phone.online) return { docs: [], fromCache: true };
+      var ids = Object.keys(coll(db, c)).filter(function (id) { return coll(db, c)[id].s >= (since || 0); });
+      return { docs: ids.map(function (id) { var x = coll(db, c)[id]; return { id: id, v: x.v, d: x.d ? 1 : 0, s: x.s }; }), fromCache: false };
+    },
     listen: function (c, since, cb) {
+      (phone.listenLog = phone.listenLog || []).push(c);
       var l = { coll: c, cb: cb, phone: phone, queue: [] }; db.listeners.push(l);
       var docs = Object.keys(coll(db, c)).filter(function (id) { return coll(db, c)[id].s >= (since || 0); }).map(function (id) { var x = coll(db, c)[id]; return { id: id, v: x.v, d: x.d ? 1 : 0, s: x.s }; });
       deliver(l, docs.length || !since ? docs : []);
@@ -52,6 +61,7 @@ function makePhone(name, db, opts) {
   Store.prototype.removeItem = function (k) { delete this.m[k]; };
   var ls = new Store(); phone.ls = ls;
   Object.keys(opts.preload || {}).forEach(function (k) { ls.m[k] = JSON.stringify(opts.preload[k]); });
+  Object.keys(opts.raw || {}).forEach(function (k) { ls.m[k] = opts.raw[k]; });   // the storage a phone had at the end of an earlier page load
   ls.m.marinabays_cloud_on = '1';
   var sb = { Storage: Store, localStorage: ls, sessionStorage: new Store(), console: console, JSON: JSON, Date: Date, Math: Math, Promise: Promise, Object: Object, Array: Array, String: String, Number: Number, Error: Error, RegExp: RegExp,
              setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: function () {}, parseInt: parseInt, parseFloat: parseFloat, isNaN: isNaN };
@@ -61,7 +71,7 @@ function makePhone(name, db, opts) {
   sb.MB_FIREBASE_CONFIG = { projectId: 'test' };
   sb.MBCloudBackend = makeBackend(db, phone);
   sb.document = {
-    currentScript: { getAttribute: function (k) { return k === 'data-uses' ? (opts.uses || '') : null; } }, hidden: false, addEventListener: function () {},
+    currentScript: { getAttribute: function (k) { return k === 'data-uses' ? (opts.uses || '') : k === 'data-listen' ? (opts.listen == null ? null : opts.listen) : null; } }, hidden: false, addEventListener: function () {},
     getElementById: function (id) { return phone.els.filter(function (e) { return e.id === id; })[0] || null; },
     createElement: function () { return { style: {}, id: '', querySelector: function () { return phone.btn; } }; },
     body: { appendChild: function (el) { phone.els.push(el); } }
@@ -313,6 +323,94 @@ test('daily inventory: clearing every day (Start fresh) clears it on the other p
   var A = makePhone('A', db, { preload: pre }), B = makePhone('B', db, {}); await settle([A, B]);
   var a = A.get(DI); a.days = {}; A.set(DI, a); await settle([A, B], 8);
   eq(Object.keys(B.get(DI).days), []); eq(typeof B.get(DI).sheets.bar, 'string');
+});
+
+/* ---------- which lists a page listens to (Phase 1 of the free-reads work) ---------- */
+function liveOf(db, p) { return db.listeners.filter(function (l) { return l.phone === p; }).map(function (l) { return l.coll; }).sort(); }
+function listenedOf(p) { return (p.listenLog || []).slice().sort(); }
+function readOf(p) { return (p.readLog || []).slice().sort(); }
+function allReady(p) { return p.cloud.names.every(function (n) { return p.cloud.ready(n); }); }
+function savedStorage(p) { var o = {}; Object.keys(p.ls.m).forEach(function (k) { o[k] = p.ls.m[k]; }); return o; }
+async function seeded() {            // a cloud that already holds an inventory and one expense day, written by phone A
+  var db = makeDb(), pre = {}; pre[INV] = inv0(100); pre[EXP] = exp0([E('e1', 10)]);
+  var A = makePhone('A', db, { preload: pre }); await settle([A]);
+  return { db: db, A: A };
+}
+test('data-listen="none": a new phone opens no listener, reads every list once, and gets the data', async function () {
+  var x = await seeded(), N = makePhone('N', x.db, { listen: 'none' }); await settle([N]);
+  eq(liveOf(x.db, N), []); eq(listenedOf(N), []); eq(readOf(N).length, 12);
+  eq(qty(N, 'cup'), 100); eq(days(N, D1), ['e1']); eq(allReady(N), true);
+});
+test('data-listen="none": the next page load reads nothing and still uploads its own change', async function () {
+  var x = await seeded(), N = makePhone('N', x.db, { listen: 'none' }); await settle([N]);
+  var N2 = makePhone('N2', x.db, { listen: 'none', raw: savedStorage(N) }); await settle([N2]);
+  eq(liveOf(x.db, N2), []); eq(listenedOf(N2), []); eq(readOf(N2), []);
+  var o = N2.get(EXP); o.days[D1].push(E('e2', 5)); N2.set(EXP, o); await settle([N2], 8);
+  eq(cloudDoc(x.db, 'sync_expenses', 'day:' + D1).map(function (e) { return e.id; }).sort(), ['e1', 'e2']);
+  eq(readOf(N2), []);               // uploading is a write, it needs no read and no listener
+});
+test('a page watches only the lists it shows; the rest were read once and are not watched', async function () {
+  var x = await seeded(), P = makePhone('P', x.db, { uses: 'expenses', listen: 'expenses' }); await settle([P]);
+  eq(liveOf(x.db, P), ['sync_expenses']); eq(listenedOf(P), ['sync_expenses']);
+  eq(readOf(P).length, 11); eq(allReady(P), true);
+  var P2 = makePhone('P2', x.db, { uses: 'expenses', listen: 'expenses', raw: savedStorage(P) }); await settle([P2]);
+  eq(listenedOf(P2), ['sync_expenses']); eq(readOf(P2), []);          // second page load: one listener, no full read again
+});
+test('a page with data-uses and no data-listen listens to its data-uses lists only', async function () {
+  var x = await seeded(), P = makePhone('P', x.db, { uses: 'inventory,expenses' }); await settle([P]);
+  eq(liveOf(x.db, P), ['sync_expenses', 'sync_inventory']); eq(readOf(P).length, 10);
+});
+test('a change in a list the page does not watch reaches it only when it reads', async function () {
+  var x = await seeded(), N = makePhone('N', x.db, { listen: 'none' }); await settle([N]);
+  var a = x.A.get(INV); a.items[0].qty = 77; x.A.set(INV, a); await settle([x.A, N]);
+  eq(qty(N, 'cup'), 100);                                              // not watched, so not here yet
+  var before = readOf(N).length, r = await N.cloud.pullNow();
+  eq(r, { ok: 12, failed: 0 }); eq(readOf(N).length - before, 12); eq(qty(N, 'cup'), 77);
+  eq(liveOf(x.db, N), []);                                             // and still no listener
+});
+test('Sync now: a change made on this phone while it waited is uploaded after the read', async function () {
+  var x = await seeded(), N = makePhone('N', x.db, { listen: 'none' }); await settle([N]);
+  var o = N.get(EXP); o.days[D1].push(E('eN', 7)); N.set(EXP, o);
+  var r = await N.cloud.pullNow(); await tick(40);
+  eq(r.failed, 0); eq(pendingTotal(N), 0);
+  eq(cloudDoc(x.db, 'sync_expenses', 'day:' + D1).map(function (e) { return e.id; }).sort(), ['e1', 'eN']);
+});
+test('offline: nothing is marked as read, no data is lost, and it reads again when online', async function () {
+  var db = makeDb(), pre = {}; pre[EXP] = exp0([E('e9', 3)]);
+  var N = makePhone('N', db, { listen: 'none', preload: pre }); N.goOffline(); await tick(40);
+  eq(N.cloud.ready('expenses'), false); eq(days(N, D1), ['e9']);       // not read, local data untouched
+  N.goOnline(); await settle([N], 4);
+  var r = await N.cloud.pullNow(); await tick(30);
+  eq(r.failed, 0); eq(N.cloud.ready('expenses'), true);
+  eq(cloudDoc(db, 'sync_expenses', 'day:' + D1).map(function (e) { return e.id; }), ['e9']);     // the phone's own record went up
+  eq(days(N, D1), ['e9']);
+});
+test('a failed first read waits 10 minutes instead of repeating on every page load', async function () {
+  var x = await seeded(), N = makePhone('N', x.db, { listen: 'none' }); N.readFail = 'permission-denied'; N.online = true;
+  await settle([N], 2);
+  var first = readOf(N).length; eq(first >= 1, true); eq(allReady(N), false);
+  var N2 = makePhone('N2', x.db, { listen: 'none', raw: savedStorage(N) }); N2.readFail = 'permission-denied'; await settle([N2], 2);
+  eq(readOf(N2), []);                                                  // waiting, no new read
+  N2.readFail = null; var r = await N2.cloud.pullNow();                // the person pressing Sync now may retry
+  eq(r.failed, 0); eq(allReady(N2), true);
+});
+test('the first read of a list a page does not show keeps this phone\'s own records and uploads them', async function () {
+  var db = makeDb(), pre = {}; pre[INV] = inv0(40); pre[EXP] = exp0([E('mine', 9)]);
+  var A = makePhone('A', db, { preload: pre, uses: 'expenses', listen: 'expenses' }); await settle([A], 8);
+  eq(liveOf(db, A), ['sync_expenses']);
+  eq(cloudDoc(db, 'sync_inventory', 'item:cup').qty, 40);               // the inventory was not watched, and still went up
+  eq(cloudDoc(db, 'sync_expenses', 'day:' + D1).map(function (e) { return e.id; }), ['mine']);
+});
+test('a page watching only what it shows still gets that list live', async function () {
+  var x = await seeded(), P = makePhone('P', x.db, { uses: 'expenses', listen: 'expenses' }); await settle([P]);
+  var a = x.A.get(EXP); a.days[D1].push(E('eA', 4)); x.A.set(EXP, a); await settle([x.A, P], 8);
+  eq(P.els.length > 0, true);                                          // a page that shows the list gets the "Updated on another phone" bar, as before
+  P.btn.onclick(); eq(days(P, D1), ['e1', 'eA']);                      // Refresh puts the other phone's change in
+});
+test('status does not stay on Syncing when a page watches nothing', async function () {
+  var x = await seeded(), N = makePhone('N', x.db, { listen: 'none' }); await settle([N]);
+  var N2 = makePhone('N2', x.db, { listen: 'none', raw: savedStorage(N) }); await tick(60);
+  eq(N2.cloud.status().state, 'synced');
 });
 
 (async function () {

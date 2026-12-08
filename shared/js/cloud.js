@@ -26,11 +26,14 @@
   String((me && me.getAttribute('data-uses')) || '').split(',').forEach(function (s) { s = s.trim(); if (s) uses[s] = true; });
   /* Which lists this page keeps a live listener on. Every listener costs Firestore reads each time a page opens (at least 1 per list,
      plus the rules check), and again for every change another phone makes. So a page listens only to what it shows:
-     data-listen="a,b" if given, else the lists in data-uses, else (Data, Sync, Printers) every list. A list this phone has already
-     read once is still uploaded from every page; it just is not watched on pages that do not show it. */
+     data-listen="a,b" if given, else the lists in data-uses. data-listen="none" listens to nothing (Data, Sync and Printers use it).
+     A page with neither attribute still listens to every list, so every page that loads this file should say which.
+     A list this phone has already read once is still uploaded from every page; it just is not watched on pages that do not show it.
+     A list this phone has never read is read ONE time on a page that does not show it, and then not watched (see begin()). */
   var listenOnly = null;
   (function () {
     var raw = me && me.getAttribute('data-listen');
+    if (raw != null && String(raw).trim().toLowerCase() === 'none') { listenOnly = {}; return; }
     if (raw == null || raw === '') raw = Object.keys(uses).join(',');
     if (!raw) return;
     listenOnly = {};
@@ -418,6 +421,17 @@
         }
         return res;
       },
+      // read a list ONE time and stop (no listener stays open). Same query as listen(), same shape of answer.
+      read: async function (coll, sinceMs) {
+        var F = FB.fs;
+        var q = sinceMs ? F.query(F.collection(FB.db, coll), F.where('s', '>=', F.Timestamp.fromMillis(sinceMs))) : F.collection(FB.db, coll);
+        var snap = await F.getDocs(q), docs = [];
+        snap.forEach(function (dd) {
+          var x = dd.data({ serverTimestamps: 'estimate' });
+          docs.push({ id: dd.id, v: x.v || '', d: x.d ? 1 : 0, s: x.s && x.s.toMillis ? x.s.toMillis() : 0 });
+        });
+        return { docs: docs, fromCache: !!snap.metadata.fromCache };
+      },
       listen: function (coll, sinceMs, cb, onErr) {
         var F = FB.fs;
         var q = sinceMs ? F.query(F.collection(FB.db, coll), F.where('s', '>=', F.Timestamp.fromMillis(sinceMs))) : F.collection(FB.db, coll);
@@ -597,12 +611,15 @@
     end();
     if (paused()) { setStatus('error', 'The free cloud limit for today is used up. Orders keep saving on this phone and will upload after the daily reset.'); return; }
     setStatus('syncing');
+    var watched = 0, once = [];
     NAMES.forEach(function (n) {
-      var d = dm(n);
-      if (d.init && listenOnly && !listenOnly[n]) return;            // already read once, and this page does not show it
+      var d = dm(n), shown = !listenOnly || !!listenOnly[n];
+      if (d.init && !shown) return;                                   // already read once, and this page does not show it
       if (d.init && lowData() && !(listenOnly && listenOnly[n] && (n === 'kitchen' || n === 'avail'))) return;   // over this phone's daily read budget
       if (!d.init && d.retryAt && d.retryAt > Date.now()) return;     // a failed download waits before trying again
+      if (!d.init && !shown) { once.push(n); return; }                // never read, and this page does not show it: read it one time, no listener
       countReads(2);                                                  // starting a listener costs about 2 reads even with no news
+      watched++;
       unsubs.push(backend.listen(DS[n].coll, d.init ? d.since : 0, function (docs, fromCache) {
         if (!fromCache) countReads(docs.length);
         if (!dm(n).init) { if (fromCache) return; initial(n, docs); }
@@ -610,8 +627,57 @@
         if (st.state !== 'error') setStatus('synced');
       }, function (err) { if (isQuotaErr(err)) { pauseForQuota(); return; } setStatus('error', friendly(err)); }));
     });
+    once.forEach(function (n) { readOnce(n); });
+    if (!watched && !once.length) setStatus('synced');                // nothing to watch here: uploads still work, so do not stay on "Syncing"
   }
   function end() { unsubs.forEach(function (u) { try { u(); } catch (e) {} }); unsubs = []; }
+
+  // Read one list ONE time and stop. A list that was never read here gets the full first read (initial); a list already read gets only
+  // what changed since the last cursor (incremental). Nothing stays open. If the phone is offline the answer is empty and from the cache,
+  // so nothing is marked as read and the next page load tries again (offline costs no reads).
+  var reading = {};
+  function fetchOnce(coll, since) {
+    if (backend.read) return backend.read(coll, since);
+    return new Promise(function (resolve, reject) {                   // a backend with only listen(): take the first server answer, then stop
+      var un = null, fin = false, tm = null;
+      function stop() { fin = true; clearTimeout(tm); if (un) { try { un(); } catch (e) {} un = null; } }
+      un = backend.listen(coll, since, function (docs, fromCache) { if (fin) return; stop(); resolve({ docs: docs, fromCache: !!fromCache }); }, function (e) { if (fin) return; stop(); reject(e); });
+      if (fin) { try { un(); } catch (e) {} un = null; }
+      else tm = setTimeout(function () { if (fin) return; stop(); resolve({ docs: [], fromCache: true }); }, 20000);
+    });
+  }
+  function readOnce(n) {
+    if (reading[n]) return reading[n];
+    var d = dm(n);
+    countReads(2);                                                    // a query costs at least 1 read even with no news
+    reading[n] = fetchOnce(DS[n].coll, d.init ? d.since : 0).then(function (res) {
+      if (res.fromCache) return false;
+      countReads(res.docs.length);
+      if (!dm(n).init) initial(n, res.docs);
+      else if (res.docs.length) incremental(n, res.docs);
+      if (st.state !== 'error') setStatus('synced');
+      return true;
+    }, function (err) {
+      if (isQuotaErr(err)) { pauseForQuota(); return false; }
+      if (!dm(n).init) { dm(n).retryAt = Date.now() + 10 * 60000; saveMeta(); }   // a refused or failed first read waits 10 minutes, not on every page
+      setStatus('error', friendly(err));
+      return false;
+    }).then(function (ok) { delete reading[n]; return ok; });
+    return reading[n];
+  }
+  // Sync page: read every list once, then upload what waits. No listener is left open.
+  async function pullNow() {
+    if (!user) return { ok: 0, failed: 0 };
+    if (paused()) return { ok: 0, failed: NAMES.length };
+    setStatus('syncing');
+    NAMES.forEach(function (n) { if (!dm(n).init) delete dm(n).retryAt; });   // a person pressing the button may retry a failed first read
+    var res = await Promise.all(NAMES.map(function (n) { return readOnce(n); }));
+    var ok = res.filter(Boolean).length, failed = res.length - ok;
+    flush();
+    if (failed && st.state !== 'error') setStatus('offline', friendly({ code: 'unavailable' }));
+    else if (!failed && st.state !== 'error') setStatus('synced');
+    return { ok: ok, failed: failed };
+  }
 
   // Look up this account's role and hand it to roles.js. A failed or offline lookup keeps the role saved on the phone.
   function findRole(email) {
@@ -687,6 +753,8 @@
       end(); if (started) await backend.signOut();
     },
     syncNow: function () { if (!user) return Promise.resolve(); flush(); return Promise.resolve(); },
+    // read every list ONE time (what changed since last time), then upload what waits. Resolves to { ok, failed } (lists read, lists not read)
+    pullNow: pullNow,
     // forget what was synced; the next sync treats the cloud as the source for records it has
     resync: function () { end(); meta.ds = {}; saveMeta(); if (user) begin(); }
   };

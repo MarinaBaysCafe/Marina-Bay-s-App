@@ -88,3 +88,13 @@ Before you rely on it:
 - Test a sale, a correction, a mark corrected and a delete on two phones (one POS, one kitchen tablet). Check that the kitchen sees the ticket and the VOID and UPDATED banners.
 - Check that an old receipt still reprints with its old number, and that a new one has the new form.
 - The kitchen food rule is "not a drink group" (see apps/kitchen/STATUS.md).
+
+Update on 8 December 2026: free reads, Phase 1 (fewer listeners). Files touched: shared/js/cloud.js, sw.js (cache is now mbc-v60).
+The 68K reads in one day came from too many listeners and too many listener starts. Changes in cloud.js:
+- data-listen="none" is new. A page with it opens no listener but still uploads its own changes. A page with neither data-uses nor data-listen still listens to all 12 lists, so every page that loads cloud.js must say which (tests-listeners.js checks this).
+- A list this phone has never read, on a page that does not show it, is now read ONE time (getDocs, new backend.read) and then not watched. Before, it got a listener that stayed open for the whole page visit. After the first read the list is marked as read in marinabays_sync_v2, so later page loads do not read it again. A page that shows the list still watches it live, as before.
+- A first read that fails (for example permission denied) waits 10 minutes before it is tried again, so it does not repeat on every page. Offline reads count as nothing read and are tried again on the next page load, at no cost.
+- MBCloud.pullNow() is new: it reads every list once (only what changed since the last read, or everything for a list never read), then uploads what waits, and leaves no listener open. The Sync page uses it for Sync now. MBCloud.syncNow() is unchanged (upload only).
+- When a page watches nothing, the status goes to synced and no longer stays on Syncing.
+No data is dropped by any of this: uploads still check the cloud version first (setManyChecked), and a change made by another phone while this page was not watching is picked up from the saved cursor the next time the page watches that list or the Sync page reads it.
+Likely hidden cause of very high read counts: a phone that has data but no saved sync memory (marinabays_sync_v2 missing or too big to save) reads every list in full on every page load. Phase 4 adds a warning for it on the Sync page.

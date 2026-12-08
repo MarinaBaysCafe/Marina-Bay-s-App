@@ -159,7 +159,7 @@ ok(/sync_kitchen/.test(namesBlock), 'rules: sync_kitchen is one of the synced li
 ok(/sync_kitchen/.test(cwBlock), 'rules: a cashier may write sync_kitchen (the POS and the kitchen screen)');
 ok(!/sync_menu/.test(cwBlock) && !/sync_recipes/.test(cwBlock), 'rules: the menu and recipes are still manager only');
 var sw = read('sw.js');
-ok(/CACHE = 'mbc-v59'/.test(sw), 'the cache version is raised (mbc-v59)');
+ok(/CACHE = 'mbc-v60'/.test(sw), 'the cache version is raised (mbc-v60)');
 ok(/'\.\/shared\/js\/kitchen\.js'/.test(sw) && /'\.\/apps\/kitchen\/'/.test(sw), 'the service worker keeps kitchen.js and the kitchen page for offline use');
 ok(/marinabays_kitchen_v1/.test(read('apps/data/index.html')), 'Data reset also clears the kitchen tickets');
 
