@@ -21,9 +21,10 @@ function makeBackend(db, phone) {
     init: function () { return Promise.resolve(); },
     onAuth: function (cb) { setTimeout(function () { cb({ email: phone.name + '@x.com', uid: phone.name }); }, 0); },
     signIn: function () { return Promise.resolve(); }, signInGoogle: function () { return Promise.resolve(); }, signOut: function () { return Promise.resolve(); },
-    setMany: async function (c, docs) { if (!phone.online) throw new Error('Failed to get document because the client is offline.'); docs.forEach(function (d) { put(db, c, d); }); },
+    setMany: async function (c, docs) { if (phone.quota) { phone.calls = (phone.calls || 0) + 1; var qe = new Error('Quota exceeded.'); qe.code = 'resource-exhausted'; throw qe; } if (!phone.online) throw new Error('Failed to get document because the client is offline.'); docs.forEach(function (d) { put(db, c, d); }); },
     publishMenu: async function (json, email) { if (!phone.online) throw new Error('Failed to get document because the client is offline.'); db.public = { json: json, by: email }; },
     setManyChecked: async function (c, docs, H) {
+      if (phone.quota) { phone.calls = (phone.calls || 0) + 1; var qe = new Error('Quota exceeded.'); qe.code = 'resource-exhausted'; throw qe; }
       if (!phone.online) throw new Error('Failed to get document because the client is offline.');
       var res = { written: [], conflicts: [] };
       docs.forEach(function (d) {
@@ -202,6 +203,25 @@ test('a page that holds stock in memory waits for Refresh, and does not upload o
   if (!x.B.btn.onclick) throw new Error('no Refresh bar shown');
   x.B.btn.onclick(); await settle([x.A, x.B]);
   eq(qty(x.B, 'cup'), 92); eq(cloudDoc(x.db, 'sync_inventory', 'item:cup').qty, 92); eq(x.B.reloads > 0, true);
+});
+test('a page watches only the lists it shows (fewer Firestore reads), but still uploads the others', async function () {
+  var x = await pair(100, [E('e1', 10)]);
+  var keep = {}; Object.keys(x.B.ls.m).forEach(function (k) { try { keep[k] = JSON.parse(x.B.ls.m[k]); } catch (e) {} });
+  var C = makePhone('C', x.db, { preload: keep, uses: 'inventory' });
+  await settle([x.A, C]);
+  var n = x.db.listeners.filter(function (l) { return l.phone === C; }).length;
+  eq(n, 1);                                                      // only the stock list, not all 12
+  var e = C.get(EXP); e.days[D1].push(E('eC', 7)); C.set(EXP, e); await settle([x.A, C]);
+  eq(days(x.A, D1), ['e1', 'eC']);                               // a list it does not watch still uploads
+});
+test('when Firestore says the daily quota is used up, the phone stops retrying and keeps the data', async function () {
+  var x = await pair(100, [E('e1', 10)]);
+  x.A.quota = true;
+  var a = x.A.get(EXP); a.days[D1].push(E('eA', 20)); x.A.set(EXP, a);
+  await settle([x.A], 4); await tick(3000);
+  if (!(x.A.calls >= 1)) throw new Error('never tried');
+  if (x.A.calls > 3) throw new Error('kept retrying: ' + x.A.calls + ' calls');
+  eq(days(x.A, D1), ['e1', 'eA']);                               // nothing lost on the phone
 });
 test('storage full on a phone does not delete anything in the cloud, and it recovers later', async function () {
   var x = await pair(100, [E('e1', 10)]);

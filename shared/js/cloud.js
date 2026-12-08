@@ -24,6 +24,18 @@
   var me = document.currentScript;
   var uses = {};
   String((me && me.getAttribute('data-uses')) || '').split(',').forEach(function (s) { s = s.trim(); if (s) uses[s] = true; });
+  /* Which lists this page keeps a live listener on. Every listener costs Firestore reads each time a page opens (at least 1 per list,
+     plus the rules check), and again for every change another phone makes. So a page listens only to what it shows:
+     data-listen="a,b" if given, else the lists in data-uses, else (Data, Sync, Printers) every list. A list this phone has already
+     read once is still uploaded from every page; it just is not watched on pages that do not show it. */
+  var listenOnly = null;
+  (function () {
+    var raw = me && me.getAttribute('data-listen');
+    if (raw == null || raw === '') raw = Object.keys(uses).join(',');
+    if (!raw) return;
+    listenOnly = {};
+    String(raw).split(',').forEach(function (s) { s = s.trim(); if (s) listenOnly[s] = true; });
+  })();
 
   /* ---------- turning lists into records ---------- */
   function S(o) { return JSON.stringify(o); }
@@ -112,11 +124,12 @@
         // the categories of items (Drinks, Food...) in their order. Only a list that was set is sent: a phone that never set one has nothing
         // to say, so the list of the phone that did reaches it (an empty default must not win over a real list)
         if (Array.isArray(o.groups) && o.groups.length) m.groups = S(o.groups);
+        if (o.groupInfo && typeof o.groupInfo === 'object' && Object.keys(o.groupInfo).length) m.ginfo = S(o.groupInfo);   // what each category is for
         return m;
       },
       from: function (m) {
         var od = ord(m);
-        return { categories: ordered(collect(m, 'cat:'), od.cats), items: ordered(collect(m, 'item:'), od.items), addonGroups: ordered(collect(m, 'grp:'), od.grps), groups: jparse(m.groups) || [] };
+        return { categories: ordered(collect(m, 'cat:'), od.cats), items: ordered(collect(m, 'item:'), od.items), addonGroups: ordered(collect(m, 'grp:'), od.grps), groups: jparse(m.groups) || [], groupInfo: jparse(m.ginfo) || {} };
       }
     },
     inventory: {
@@ -422,6 +435,33 @@
   }
   var backend = window.MBCloudBackend || firebaseBackend();
 
+  /* ---------- the free Firestore limit ---------- */
+  // The free plan allows 50,000 reads and 20,000 writes a day and resets at midnight Pacific time. When Firestore says the quota is
+  // used up, stop asking until then (retrying only floods the phone). Orders keep saving on the phone and upload after the reset.
+  // Each phone also counts the reads it causes. Past READ_SOFT in a day it stops watching the lists it does not need right now.
+  var READ_SOFT = 6000;
+  function pacificDay(t) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date(t || Date.now())); } catch (e) { return new Date(t || Date.now()).toISOString().slice(0, 10); } }
+  function nextReset() { var t = Date.now() + 60000, d = pacificDay(); while (pacificDay(t) === d && t < Date.now() + 26 * 3600000) t += 60000; return t; }
+  var pausedUntil = 0;
+  try { pausedUntil = +origGet.call(LS, 'marinabays_cloud_pause') || 0; } catch (e) {}
+  function isQuotaErr(e) { return /resource-exhausted|quota/i.test(String((e && (e.code || e.message)) || e || '')); }
+  function paused() { return pausedUntil > Date.now(); }
+  function pauseForQuota() {
+    pausedUntil = nextReset();
+    try { origSet.call(LS, 'marinabays_cloud_pause', String(pausedUntil)); } catch (e) {}
+    end();
+    setStatus('error', 'The free cloud limit for today is used up. Orders keep saving on this phone and will upload after the daily reset (about 4 PM). To avoid this, switch the Firebase project to the Blaze plan with a small budget alert.');
+    setTimeout(function () { if (user && !paused()) begin(); }, Math.max(1000, pausedUntil - Date.now() + 5000));
+  }
+  var readsDay = pacificDay(), readsToday = 0;
+  try { var rr = JSON.parse(origGet.call(LS, 'marinabays_cloud_reads') || 'null'); if (rr && rr.d === readsDay) readsToday = rr.n || 0; } catch (e) {}
+  function countReads(k) {
+    var day = pacificDay(); if (day !== readsDay) { readsDay = day; readsToday = 0; }
+    readsToday += k;
+    try { origSet.call(LS, 'marinabays_cloud_reads', JSON.stringify({ d: readsDay, n: readsToday })); } catch (e) {}
+  }
+  function lowData() { return readsToday > READ_SOFT; }
+
   /* ---------- reading from the cloud ---------- */
   var user = null, started = false, unsubs = [], applying = false, pend = {};
   var interacted = false, loadedAt = Date.now();
@@ -452,7 +492,7 @@
     catch (e) {
       // the phone could not store the new data (probably full). Do NOT mark these records as synced:
       // otherwise the next upload would read them as deleted on this phone and delete them for everyone.
-      d.init = false; saveMeta();
+      d.init = false; d.retryAt = Date.now() + 30 * 60000; saveMeta();   // do not download the whole list again on every page
       setStatus('error', 'This phone could not save the latest data. Storage may be full. Download a backup, then free some space.');
       return false;
     } finally { applying = false; }
@@ -482,7 +522,7 @@
     });
     if (take.length && !applyRecs(n, take)) return;   // keep the cursor and stay un-initialised, so this retries
     updateSince(n, docs);
-    d.init = true; saveMeta();
+    d.init = true; delete d.retryAt; saveMeta();
     if (take.length && uses[n]) reloadSoon();
     push(n);
   }
@@ -515,7 +555,7 @@
   var timers = {}, pushing = {};
   function schedule(n) { clearTimeout(timers[n]); timers[n] = setTimeout(function () { push(n); }, 1200); }
   async function push(n) {
-    if (!user || !backend || pushing[n]) return;
+    if (!user || !backend || pushing[n] || paused()) return;
     var d = dm(n); if (!d.init) return;
     var ch = diff(n); if (!ch.length) return;
     pushing[n] = true;
@@ -537,9 +577,10 @@
       }
       meta.last = Date.now(); saveMeta(); setStatus('synced');
       if (conflicts.length) incremental(n, conflicts);      // someone else changed it first: merge, then upload again
-    } catch (e) { setStatus(/offline|unavailable|network|Failed to fetch/i.test(String((e && (e.code || e.message)) || e)) ? 'offline' : 'error', friendly(e)); }
+    } catch (e) { if (isQuotaErr(e)) { pushing[n] = false; pauseForQuota(); return; }
+      setStatus(/offline|unavailable|network|Failed to fetch/i.test(String((e && (e.code || e.message)) || e)) ? 'offline' : 'error', friendly(e)); }
     pushing[n] = false;
-    if (diff(n).length) schedule(n);   // changes made while sending
+    if (diff(n).length && !paused()) schedule(n);   // changes made while sending
   }
   function flush() { NAMES.forEach(function (n) { push(n); }); }
 
@@ -553,14 +594,21 @@
 
   /* ---------- start and stop ---------- */
   function begin() {
-    end(); setStatus('syncing');
+    end();
+    if (paused()) { setStatus('error', 'The free cloud limit for today is used up. Orders keep saving on this phone and will upload after the daily reset.'); return; }
+    setStatus('syncing');
     NAMES.forEach(function (n) {
       var d = dm(n);
+      if (d.init && listenOnly && !listenOnly[n]) return;            // already read once, and this page does not show it
+      if (d.init && lowData() && !(listenOnly && listenOnly[n] && (n === 'kitchen' || n === 'avail'))) return;   // over this phone's daily read budget
+      if (!d.init && d.retryAt && d.retryAt > Date.now()) return;     // a failed download waits before trying again
+      countReads(2);                                                  // starting a listener costs about 2 reads even with no news
       unsubs.push(backend.listen(DS[n].coll, d.init ? d.since : 0, function (docs, fromCache) {
+        if (!fromCache) countReads(docs.length);
         if (!dm(n).init) { if (fromCache) return; initial(n, docs); }
         else { if (fromCache && !docs.length) return; incremental(n, docs); }
         if (st.state !== 'error') setStatus('synced');
-      }, function (err) { setStatus('error', friendly(err)); }));
+      }, function (err) { if (isQuotaErr(err)) { pauseForQuota(); return; } setStatus('error', friendly(err)); }));
     });
   }
   function end() { unsubs.forEach(function (u) { try { u(); } catch (e) {} }); unsubs = []; }
