@@ -8,7 +8,7 @@
 <script src="../../shared/js/roles.js"></script>
 <script src="../../shared/js/quota.js"></script>
 <script src="../../shared/js/firebase-config.js"></script>
-<script src="../../shared/js/cloud.js" data-uses=""></script>
+<script src="../../shared/js/cloud.js" data-uses="" data-listen="none"></script>
 <meta name="robots" content="noindex, nofollow">
 <meta name="author" content="Marina Bay's Cafe">
 <meta name="copyright" content="Copyright 2026 Marina Bay's Cafe. All rights reserved.">
@@ -60,6 +60,7 @@
       <p>Every change is saved on the phone first, so the apps work without internet. When there is a connection, changes are copied to the cloud and the other phones get them.</p>
       <p>Menu, sales, shifts, the daily inventory sheets, settings (payment methods, discounts, units), recipes, counted cash, and expenses are synced. Printer settings, the PIN, and the open order stay on each phone.</p>
       <p>If two phones change the same item, the one saved last wins. When another phone changes something you are looking at, a bar at the top asks you to refresh.</p>
+      <p>This page does not watch the cloud, which saves the free daily reads. Tap Sync now to read what the other phones changed. Each other page watches only the lists it shows.</p>
     </div>
   </main>
 </div>
@@ -114,7 +115,16 @@
     b.disabled = false; paint();
   };
   $('signOut').onclick = async function () { await C.signOut(); paint(); D.toast('Signed out'); };
-  $('syncNow').onclick = function () { C.syncNow(); D.toast('Syncing'); setTimeout(paint, 1500); };
+  // This page does not watch the cloud. The button reads every list ONE time, uploads what waits, and stops.
+  $('syncNow').onclick = async function () {
+    var b = $('syncNow'); if (b.disabled) return;
+    b.disabled = true; D.toast('Reading from the cloud...');
+    try {
+      var r = await C.pullNow();
+      D.toast(r.failed ? 'Could not read ' + r.failed + ' of ' + (r.ok + r.failed) + ' lists. Try again.' : 'Up to date');
+    } catch (e) { D.toast('Could not sync. Try again.'); }
+    b.disabled = false; paint();
+  };
   $('resync').onclick = function () {
     if (confirm('Take the cloud version of every item that exists there? Items that only exist on this phone are kept and uploaded. Changes on this phone to items that are already in the cloud are replaced.')) {
       C.resync(); D.toast('Re-syncing');

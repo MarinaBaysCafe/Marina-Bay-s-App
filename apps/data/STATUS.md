@@ -26,3 +26,5 @@ Update on 7 December 2026: reset also clears kitchen tickets
 
 Reset of sales and shifts now also empties the kitchen list (KEYS.kitchen, marinabays_kitchen_v1), so the kitchen board does not show orders that were reset. Files touched: apps/data/index.html. Data touched: marinabays_kitchen_v1 (on that reset only).
 Before you rely on it: reset on a test phone and check the kitchen board is empty.
+
+Update on 8 December 2026: free reads, Phase 1. The Data page now uses data-listen="none": it opens no listener. A restore or reset still uploads through the normal upload (the cloud version is checked first). A list this phone never read is read once. Files touched: apps/data/index.html. Before you rely on it: restore a backup on a test phone and check the changes reach the other phone after it opens Sync and presses Sync now.

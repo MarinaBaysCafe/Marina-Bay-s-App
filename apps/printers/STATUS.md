@@ -13,3 +13,5 @@ The PIN lock is on this page. The PIN is checked on the phone only, and there ar
 Roles (3 December 2026): this page stays open to cashiers. It loads roles.js so a cashier phone stays limited everywhere.
 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only.
+
+Update on 8 December 2026: free reads, Phase 1. The Printers page now uses data-listen="none": it opens no listener (it shows no synced list). Files touched: apps/printers/index.html.
