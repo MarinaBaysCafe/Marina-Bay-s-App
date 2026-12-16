@@ -16,7 +16,7 @@ var EXPECT = {
   checks: ['counter', 'expenses', 'sales', 'shifts'],
   data: [],
   expenses: ['counter', 'expenses'],
-  home: ['counter', 'expenses', 'sales', 'shifts'],
+  home: ['counter', 'expenses', 'sales', 'shifts', 'stockmv'],
   inventory: ['dailyinv'],
   kitchen: ['kitchen'],
   menu: ['avail', 'menu'],
@@ -26,6 +26,9 @@ var EXPECT = {
   receipts: ['sales', 'shifts'],
   recipes: ['menu', 'recipes'],
   settings: ['config'],
+  stock: ['sales', 'stockmv'],
+  reports: [],
+  policies: [],
   shift: ['counter', 'expenses', 'sales', 'shifts'],
   sync: []
 };
@@ -61,7 +64,7 @@ Object.keys(EXPECT).forEach(function (p) { ok(pages.indexOf(p) > -1, 'the table 
 });
 
 // every list name used on a page really exists in cloud.js
-var cloud = read('shared/js/cloud.js'), names = ['menu', 'inventory', 'recipes', 'counter', 'sales', 'shifts', 'config', 'invlog', 'dailyinv', 'avail', 'kitchen', 'expenses'];
+var cloud = read('shared/js/cloud.js'), names = ['menu', 'inventory', 'recipes', 'counter', 'sales', 'shifts', 'config', 'invlog', 'dailyinv', 'avail', 'kitchen', 'expenses', 'stockmv'];
 Object.keys(EXPECT).forEach(function (p) { EXPECT[p].forEach(function (n) { ok(names.indexOf(n) > -1, p + ' names a real list: ' + n); }); });
 
 // cloud.js: the none switch, the one time read, and the Sync now read
@@ -72,6 +75,14 @@ ok(/pullNow: pullNow/.test(cloud), 'MBCloud.pullNow is there for the Sync page')
 var sync = read('apps/sync/index.html');
 ok(/C\.pullNow\(\)/.test(sync), 'the Sync now button reads each list once (pullNow)');
 ok(/C\.start\(\)/.test(sync), 'the Sync page still starts the cloud connection');
+
+// Phase 4: low data mode starts earlier, the Sync page shows what this phone costs, and warns when the sync memory is lost
+ok(/var READ_SOFT = 1500;/.test(cloud) && !/READ_SOFT = 6000/.test(cloud), 'low data mode starts at 1500 reads a day');
+ok(/lowData\(\) && !\(listenOnly && listenOnly\[n\] && \(n === 'kitchen' \|\| n === 'avail'\)\)/.test(cloud), 'in low data mode the kitchen tickets and the out of stock list stay live on the pages that show them');
+ok(/usage: usage,/.test(cloud) && /d\.fullAt = Date\.now\(\)/.test(cloud), 'cloud.js reports usage and keeps the time of each full download');
+ok(/C\.usage\(\)/.test(sync) && /id="memWarn"/.test(sync) && /marinabays_sync_v2/.test(sync), 'the Sync page shows usage and the sync memory warning');
+ok(/Reads counted today/.test(sync) && /Lists this page is watching/.test(sync) && /Last full download/.test(sync) && /Low data mode/.test(sync), 'the Sync page shows reads today, low data mode, the lists this page watches and the last full download');
+names.forEach(function (n) { ok(new RegExp('\\b' + n + ': \'').test(sync.slice(sync.indexOf('var LABEL'), sync.indexOf('var LABEL') + 600)), 'the Sync page has a name for the ' + n + ' list'); });
 
 console.log(fail ? fail + ' failed' : 'all ' + pass + ' passed');
 process.exit(fail ? 1 : 0);
