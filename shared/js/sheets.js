@@ -82,8 +82,14 @@
   }
   function setState(p) { var s = Object.assign(state(), p); put(STATE, s); }
 
-  async function run(all) {
+  /* A sheet that keeps failing is tried less and less often: after a failure wait 30 s, then 1 min, 2 min ... up to 30 minutes. After 10 failures in a row it stops
+     trying by itself and waits for the Send now button. It never blocks a sale: sending is in the background and the orders stay saved. A success starts again. */
+  var fails = 0, nextAt = 0, MAXFAILS = 10;
+  function waitMs(k) { return Math.min(30 * 60000, 30000 * Math.pow(2, Math.max(0, k - 1))); }
+  async function run(all, manual) {
+    if (manual) { fails = 0; nextAt = 0; }
     if (busy || !ready()) return { sent: 0 };
+    if (!manual && (fails >= MAXFAILS || Date.now() < nextAt)) return { sent: 0, waiting: true };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return { sent: 0, offline: true };
     busy = true; var n = 0;
     try {
@@ -98,8 +104,9 @@
         put(DEL, get(DEL, []).filter(function (id) { return del.indexOf(id) < 0; }));
         n += list.length; setState({ last: Date.now(), err: '', total: state().total + list.length });
       }
-    } catch (e) { setState({ err: nice(e) }); }
+    } catch (e) { fails++; nextAt = Date.now() + waitMs(fails); setState({ err: nice(e) + (fails >= MAXFAILS ? ' Automatic sending stopped after ' + MAXFAILS + ' tries. Press Send now when it is fixed.' : '') }); }
     finally { busy = false; }
+    if (n || !get(STATE, {}).err) { fails = 0; nextAt = 0; }
     return { sent: n };
   }
 
@@ -146,13 +153,13 @@
     },
     status: function () {
       var c = cfg(), st = state();
-      return { on: c.on, ready: ready(), busy: busy, waiting: ready() ? waiting(false).length : 0, deleting: deletions().length, last: st.last, err: st.err, total: st.total };
+      return { on: c.on, ready: ready(), busy: busy, waiting: ready() ? waiting(false).length : 0, deleting: deletions().length, last: st.last, err: st.err, total: st.total, fails: fails, stopped: fails >= MAXFAILS, nextAt: nextAt };
     },
     countPast: function () { return waiting(true).length; },
     test: async function () { try { var j = await post({ action: 'ping' }); setState({ err: '' }); return { ok: true, name: j.name || '', orders: j.orders || 0 }; } catch (e) { return { ok: false, error: nice(e) }; } },
     kick: kick,
-    send: function () { return run(false); },
-    sendAll: function () { return run(true); }
+    send: function () { return run(false, true); },
+    sendAll: function () { return run(true, true); }
   };
   hook(); loop();
   window.addEventListener('online', kick);

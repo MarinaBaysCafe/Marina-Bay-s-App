@@ -71,11 +71,19 @@
   /* what the CLOSED shifts used on each date: { date: { "16oz dabba": 12, "Flat lids": 9 } }.
      A sale counts when its shift is closed. A corrected sale still counts (the drink was made) unless it was corrected
      with "Return cups/lids to stock" (sale.ret). */
+  /* where the orders are: localStorage, or (Phase 4) the order storage in IndexedDB. When they live in IndexedDB and are not loaded on this page, return null:
+     "no orders" would otherwise reset the cups and lids to zero. */
+  function orderSource() {
+    var on = false; try { var fl = JSON.parse(localStorage.getItem('marinabays_orderstore_v1')); on = !!fl && fl.mode === 'idb'; } catch (e) {}
+    if (on) { var S = window.MBShift; if (!S || !S.isReady || !S.isReady()) return null; return { hist: S.rawObject(SHIFTS_KEY).hist, sales: S.rawObject(SALES_KEY).sales }; }
+    return { hist: readJson(SHIFTS_KEY, { hist: [] }).hist, sales: readJson(SALES_KEY, { sales: [] }).sales };
+  }
   function wantsByDate(dates) {
-    var out = {}, closed = {}, sales;
+    var out = {}, closed = {}, sales, src = orderSource();
+    if (!src) return null;
     dates.forEach(function (d) { out[d] = {}; });
-    (readJson(SHIFTS_KEY, { hist: [] }).hist || []).forEach(function (h) { if (h && h.no != null && !h.del && !h.test) closed[h.no] = 1; });      // a deleted or test shift report does not count
-    sales = readJson(SALES_KEY, { sales: [] }).sales;
+    (src.hist || []).forEach(function (h) { if (h && h.no != null && !h.del && !h.test) closed[h.no] = 1; });      // a deleted or test shift report does not count
+    sales = src.sales;
     (Array.isArray(sales) ? sales : []).forEach(function (s) {
       if (!s || !s.lines || s.del || s.test || !closed[s.shift] || (s.cor && s.ret)) return;      // deleted and test orders do not count
       var d = phDate(s.t), w = out[d]; if (!w) return;
@@ -119,7 +127,8 @@
     var seen = {}, list = [], l, n = 0, w;
     (dates || []).forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && !seen[d]) { seen[d] = 1; list.push(d); } });
     if (!list.length) return 0;
-    l = load(); w = wantsByDate(list);
+    w = wantsByDate(list); if (!w) return 0;      // the orders are not loaded here: change nothing
+    l = load();
     list.forEach(function (d) { if (applyDate(l.db, d, w[d])) n++; });
     if (n || l.adopted) save(l.db);
     return n;

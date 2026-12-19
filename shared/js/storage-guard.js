@@ -19,7 +19,7 @@
      over the last 14 days. Returns null when there are too few orders to tell. It is an estimate: other lists grow too. */
   function forecast(now) {
     var raw = null, sales;
-    try { raw = localStorage.getItem('marinabays_sales_v1'); sales = JSON.parse(raw).sales; } catch (e) { return null; }
+    try { try { var fl = JSON.parse(localStorage.getItem('marinabays_orderstore_v1')); if (fl && fl.mode === 'idb') return null; } catch (e2) {} raw = localStorage.getItem('marinabays_sales_v1'); sales = JSON.parse(raw).sales; } catch (e) { return null; }      // orders in IndexedDB have no 5 MB limit to forecast
     if (!Array.isArray(sales) || sales.length < 20) return null;
     now = now || Date.now();
     var from = now - 14 * 86400000, recent = sales.filter(function (s) { return s && s.t >= from; }), first = now;

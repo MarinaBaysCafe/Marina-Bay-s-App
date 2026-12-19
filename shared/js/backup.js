@@ -7,7 +7,7 @@
   var PREFIX = 'marinabays_', META = 'marinabays_backup_v1', UNDO = 'marinabays_restore_undo_v1';
   var SKIP = { 'marinabays_security_v1': 1, 'marinabays_sync_v1': 1, 'marinabays_sync_v2': 1, 'marinabays_cloud_on': 1, 'marinabays_gone_v1': 1,
                'marinabays_config_v1_backup': 1 };
-  SKIP[META] = 1; SKIP[UNDO] = 1; SKIP['marinabays_cloud_writes'] = 1; SKIP['marinabays_cloud_reads'] = 1; SKIP['marinabays_cloud_pause'] = 1; SKIP['marinabays_testmode_v1'] = 1; SKIP['marinabays_stockdev_v1'] = 1; SKIP['marinabays_clock_v1'] = 1; SKIP['marinabays_printq_v1'] = 1;
+  SKIP[META] = 1; SKIP[UNDO] = 1; SKIP['marinabays_cloud_writes'] = 1; SKIP['marinabays_cloud_reads'] = 1; SKIP['marinabays_cloud_pause'] = 1; SKIP['marinabays_testmode_v1'] = 1; SKIP['marinabays_stockdev_v1'] = 1; SKIP['marinabays_clock_v1'] = 1; SKIP['marinabays_orderstore_v1'] = 1; SKIP['marinabays_wal_v1'] = 1; SKIP['marinabays_printq_v1'] = 1;
   var PLAIN = { 'marinabays_lastpay_v1': 1, 'marinabays_posname_v1': 1, 'marinabays_lastuser_v1': 1, 'marinabays_cust_v1': 1, 'marinabays_ordertype_v1': 1 };   // saved as plain text, not json
   // backups made before this file existed (version 1) used short names
   var LEGACY = { menu: 'marinabays_menu_v1', inventory: 'marinabays_inventory_v1', recipes: 'marinabays_recipes_v1', counter: 'marinabays_money_v1', expenses: 'marinabays_expenses_v1',
@@ -28,11 +28,20 @@
 
   function keepKey(k) { return typeof k === 'string' && k.indexOf(PREFIX) === 0 && !SKIP[k]; }
   function ownKeys() { var out = [], i, k; for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (keepKey(k)) out.push(k); } return out.sort(); }
-  function snapshot() { var m = {}; ownKeys().forEach(function (k) { m[k] = localStorage.getItem(k); }); return m; }
+  /* In IndexedDB mode (orderdb.js) the orders and shift reports are not in localStorage. The old localStorage copy that may still be there is out of date, so it is left out
+     and the real data is taken from shift-lib. withOrders: include them (a backup file); without: only the small things (the undo copy of a restore, which would never fit). */
+  function idbOn() { return !!(window.MBShift && window.MBShift.idbMode && window.MBShift.idbMode()); }
+  function curText(k) { if (idbOn() && window.MBShift.isReady()) return k === 'marinabays_sales_v1' ? window.MBShift.salesText() : window.MBShift.shiftsText(); return localStorage.getItem(k); }
+  function snapshot(withOrders) {
+    var m = {}, on = idbOn();
+    ownKeys().forEach(function (k) { if (on && (k === 'marinabays_sales_v1' || k === 'marinabays_shifts_v1' || k === 'marinabays_wal_v1')) return; m[k] = localStorage.getItem(k); });
+    if (on && withOrders) { m['marinabays_sales_v1'] = curText('marinabays_sales_v1'); m['marinabays_shifts_v1'] = curText('marinabays_shifts_v1'); }
+    return m;
+  }
   function meta() { try { return JSON.parse(localStorage.getItem(META)) || {}; } catch (e) { return {}; } }
 
   /* ---------- save ---------- */
-  function build() { return { app: 'marinabays', version: 2, savedAt: new Date().toISOString(), keys: snapshot() }; }
+  function build() { return { app: 'marinabays', version: 2, savedAt: new Date().toISOString(), keys: snapshot(true) }; }
   function stamp() { var d = new Date(); return d.toISOString().slice(0, 10); }
   function save(name) {
     var text = JSON.stringify(build());
@@ -80,7 +89,7 @@
   // whole days since the last saved backup, or null if there never was one
   function daysSince() { var t = lastAt(); return t ? Math.floor((Date.now() - t) / 86400000) : null; }
   // is there anything worth backing up (so a new, empty phone is not nagged)
-  function hasData() { try { var s = JSON.parse(localStorage.getItem('marinabays_sales_v1')); return !!(s && s.sales && s.sales.length); } catch (e) { return false; } }
+  function hasData() { try { if (idbOn() && window.MBShift.isReady()) return window.MBShift.storeTotals().orders > 0; var s = JSON.parse(localStorage.getItem('marinabays_sales_v1')); return !!(s && s.sales && s.sales.length); } catch (e) { return false; } }
   // null when fine, else a short sentence for the Home page
   function reminder(maxDays) {
     var d = daysSince(), lim = maxDays || 7;
@@ -121,10 +130,15 @@
   /* ---------- restore (all or nothing) ---------- */
   // write 'next' over what is stored. replaceAll: keys that are stored but not in 'next' are removed. On any failure the old values go back.
   function apply(next, replaceAll) {
-    var before = snapshot(), touched = [];
+    var before = snapshot(), touched = [], orders = null;
+    if (idbOn()) {      // orders and shifts go through the order storage, the rest through localStorage as before
+      orders = { sales: next['marinabays_sales_v1'], shifts: next['marinabays_shifts_v1'] };
+      var n2 = {}; Object.keys(next).forEach(function (k) { if (k !== 'marinabays_sales_v1' && k !== 'marinabays_shifts_v1') n2[k] = next[k]; }); next = n2;
+    }
     try {
       Object.keys(next).forEach(function (k) { localStorage.setItem(k, next[k]); touched.push(k); });
       if (replaceAll) Object.keys(before).forEach(function (k) { if (!(k in next)) { localStorage.removeItem(k); touched.push(k); } });
+      if (orders && typeof orders.sales === 'string' && typeof orders.shifts === 'string' && !window.MBShift.replaceAll(orders.sales, orders.shifts)) throw new Error('orders not saved');
       return { ok: true };
     } catch (e) {
       try { touched.forEach(function (k) { if (k in before) localStorage.setItem(k, before[k]); else localStorage.removeItem(k); }); } catch (e2) {}
@@ -166,12 +180,12 @@
     var out = {}, k, plan = { orders: null, shifts: null, stock: null };
     for (k in map) out[k] = map[k];
     if (typeof map[SALES_K] === 'string') {
-      var fs = parseObj(map[SALES_K]) || {}, cs = parseObj(localStorage.getItem(SALES_K)) || {};
+      var fs = parseObj(map[SALES_K]) || {}, cs = parseObj(curText(SALES_K)) || {};
       var m1 = recMerge(Array.isArray(cs.sales) ? cs.sales : [], Array.isArray(fs.sales) ? fs.sales : [], saleId, function (a, b) { return ((a && a.t) || 0) - ((b && b.t) || 0); });
       var o = {}; for (k in fs) o[k] = fs[k]; for (k in cs) o[k] = cs[k]; o.sales = m1.list; out[SALES_K] = JSON.stringify(o); plan.orders = m1.res;
     }
     if (typeof map[SHIFTS_K] === 'string') {
-      var fh = parseObj(map[SHIFTS_K]) || {}, ch = parseObj(localStorage.getItem(SHIFTS_K)) || {};
+      var fh = parseObj(map[SHIFTS_K]) || {}, ch = parseObj(curText(SHIFTS_K)) || {};
       var m2 = recMerge(Array.isArray(ch.hist) ? ch.hist : [], Array.isArray(fh.hist) ? fh.hist : [], shiftNo, function (a, b) { return ((a && a.no) || 0) - ((b && b.no) || 0); });
       var top = 0; m2.list.forEach(function (h) { var n = shiftNo(h); if (n != null && n > top) top = n; });
       var cur = ch.cur || null; if (!cur && fh.cur && !m2.list.some(function (h) { return shiftNo(h) === Number(fh.cur.no); })) cur = fh.cur;
@@ -221,7 +235,7 @@
     ((s && Array.isArray(s.sales)) ? s.sales : []).forEach(function (x) { n++; c += Math.round((Number(x && x.net) || 0) * 100); });
     return { orders: n, centavos: c, shifts: (h && Array.isArray(h.hist)) ? h.hist.length : 0 };
   }
-  function liveTotals() { return totals(localStorage.getItem('marinabays_sales_v1'), localStorage.getItem('marinabays_shifts_v1')); }
+  function liveTotals() { return totals(curText('marinabays_sales_v1'), curText('marinabays_shifts_v1')); }
   async function verifyText(text, pw, live) {
     var plain = text;
     if (isEncrypted(text)) { try { plain = await decrypt(text, pw); } catch (e) { return { ok: false, error: 'The saved file could not be opened again: ' + e.message }; } }

@@ -43,7 +43,7 @@
   // read the saved data directly (does not need shift-lib)
   function readKey(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function scan() {
-    var out = [], s = readKey('marinabays_sales_v1'), h = readKey('marinabays_shifts_v1');
+    var out = [], on = window.MBShift && window.MBShift.idbMode && window.MBShift.idbMode() && window.MBShift.isReady(), s = on ? window.MBShift.rawObject('marinabays_sales_v1') : readKey('marinabays_sales_v1'), h = on ? window.MBShift.rawObject('marinabays_shifts_v1') : readKey('marinabays_shifts_v1');
     if (s && Array.isArray(s.sales)) s.sales.forEach(function (x) { var w = saleWhy(x); if (w) out.push({ kind: 'order', name: nameOf('order', x), why: w, raw: x }); });
     if (h && Array.isArray(h.hist)) h.hist.forEach(function (x) { var w = reportWhy(x); if (w) out.push({ kind: 'shift', name: nameOf('shift', x), why: w, raw: x }); });
     return out;

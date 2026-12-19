@@ -321,6 +321,19 @@
   function toApply(r) { return r.merge ? { id: r.id, v: r.mv, cv: r.v, d: 0 } : r; }
   var NAMES = Object.keys(DS);
   var KEYMAP = {}; NAMES.forEach(function (n) { KEYMAP[DS[n].key] = n; });
+  /* Orders and shift reports can live in IndexedDB (Phase 4, orderdb.js). Then they are read and written through shift-lib.js, which holds them in memory.
+     A page that does not have them loaded (no shift-lib, or still opening) must not touch these two lists at all: it would look like "no orders here" and every order would
+     be treated as deleted. So such a list is skipped (not read, not uploaded) until it is ready. */
+  var STORE_KEYS = { 'marinabays_sales_v1': 1, 'marinabays_shifts_v1': 1 };
+  function idbFlag() { try { var f = JSON.parse(origGet.call(LS, 'marinabays_orderstore_v1')); return !!f && f.mode === 'idb'; } catch (e) { return false; } }      // read straight from the flag, so a page without orderdb.js is still careful
+  function viaStore(n) { return !!STORE_KEYS[DS[n].key] && idbFlag(); }
+  function storeReady() { return !!window.MBShift && !!window.MBShift.isReady && window.MBShift.isReady(); }
+  function unavailable(n) { return viaStore(n) && !storeReady(); }
+  /* Orders, shift reports and stock movements are never deleted (a delete only marks them, see Phase 1), so this phone never uploads a delete for them and
+     never applies one it receives. A record missing on this phone is counted and reported, not deleted in the cloud: a wiped browser cannot erase the cloud copy. */
+  function keepId(n, id) { id = String(id); return (n === 'sales' && id.indexOf('sale:') === 0) || (n === 'shifts' && id.indexOf('hist:') === 0) || (n === 'stockmv' && id.indexOf('mv:') === 0); }
+  var lastMissing = {};
+  function keepIdList(n) { return n === 'sales' || n === 'shifts' || n === 'stockmv'; }
 
   /* ---------- what was last synced (per record) ---------- */
   /* What each record looked like at the last sync is kept as a short fingerprint (h), not as a second full copy.
@@ -354,7 +367,10 @@
   })();
   function saveMeta() { try { origSet.call(LS, META_KEY, JSON.stringify(meta)); } catch (e) {} }
   function dm(n) { return meta.ds[n] || (meta.ds[n] = { init: false, since: 0, rec: {} }); }
-  function readObj(n) { try { var r = origGet.call(LS, DS[n].key); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
+  function readObj(n) {
+    if (viaStore(n)) { try { return storeReady() ? window.MBShift.rawObject(DS[n].key) : null; } catch (e) { return null; } }
+    try { var r = origGet.call(LS, DS[n].key); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
   function localMap(n) { var o = readObj(n); if (!o) return null; try { return DS[n].to(o); } catch (e) { return null; } }
 
   // records that differ from what was last synced
@@ -362,7 +378,7 @@
     var lm = localMap(n); if (!lm) return [];
     var sh = dm(n).rec, out = [], pm = pend[n] || {};
     Object.keys(lm).forEach(function (id) { var s = sh[id]; if (pm[id] && pm[id].merge) return; if (!s || s.d || s.h !== H(lm[id])) out.push({ id: id, v: lm[id], d: 0 }); });
-    Object.keys(sh).forEach(function (id) { if (!sh[id].d && !(id in lm)) out.push({ id: id, v: '', d: 1 }); });
+    var miss = 0; Object.keys(sh).forEach(function (id) { if (!sh[id].d && !(id in lm)) { if (keepId(n, id)) miss++; else out.push({ id: id, v: '', d: 1 }); } }); lastMissing[n] = miss;
     return out;
   }
   // how many records wait to upload, per list. Pass a list of names to look at only those (the full check reads every list)
@@ -375,7 +391,7 @@
     st.state = state; st.msg = msg || ''; st.last = meta.last || 0;
     listeners.slice().forEach(function (f) { try { f(getStatus()); } catch (e) {} });
   }
-  function getStatus() { return { state: st.state, msg: st.msg, last: st.last, user: st.user, configured: !!cfg }; }
+  function getStatus() { return { state: st.state, msg: st.msg, last: st.last, user: st.user, configured: !!cfg, paused: paused() }; }
   function friendly(e) {
     var c = (e && (e.code || e.message)) || String(e);
     if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'Wrong email or password.';
@@ -576,12 +592,13 @@
   function applyRecs(n, recs) {
     var d = dm(n), m = localMap(n) || {}, nr = [];
     recs.forEach(function (r) {
+      if (r.d && keepId(n, r.id)) return;      // a delete for an order or movement is never applied: they are only ever marked
       if (r.d) { delete m[r.id]; nr.push([r.id, { v: '', d: 1 }]); }
       else { m[r.id] = r.v; nr.push([r.id, mk(n, r.cv != null ? r.cv : r.v, 0)]); }
     });
     var obj = DS[n].from(m, readObj(n));
     applying = true;
-    try { origSet.call(LS, DS[n].key, JSON.stringify(obj)); }
+    try { if (viaStore(n)) { if (!(storeReady() && window.MBShift.applyRemote(DS[n].key, obj))) throw new Error('order storage not ready'); } else origSet.call(LS, DS[n].key, JSON.stringify(obj)); }
     catch (e) {
       // the phone could not store the new data (probably full). Do NOT mark these records as synced:
       // otherwise the next upload would read them as deleted on this phone and delete them for everyone.
@@ -646,9 +663,15 @@
 
   /* ---------- writing to the cloud ---------- */
   var timers = {}, pushing = {};
-  function schedule(n) { clearTimeout(timers[n]); timers[n] = setTimeout(function () { push(n); }, 1200); }
+  function schedule(n, ms) { clearTimeout(timers[n]); timers[n] = setTimeout(function () { push(n); }, ms || 1200); }
+  /* When an upload fails, wait longer each time: 5 s, 10 s, 20 s ... up to 5 minutes (a little random so phones do not all retry together). A success, the Sync now
+     button, or the phone coming back online starts again from the beginning. While the phone is offline it does not try at all. Before this it retried every 1.2 seconds. */
+  var bo = {};
+  function backoffDelay(k) { var base = Math.min(300000, 5000 * Math.pow(2, Math.max(0, k - 1))); return Math.round(base * (0.8 + Math.random() * 0.4)); }
+  function isOffline() { try { return typeof navigator !== 'undefined' && navigator.onLine === false; } catch (e) { return false; } }
   async function push(n) {
-    if (!user || !backend || pushing[n] || paused()) return;
+    if (!user || !backend || pushing[n] || paused() || unavailable(n) || isOffline()) return;
+    if (bo[n] && bo[n].until > Date.now()) return;
     var d = dm(n); if (!d.init) return;
     var ch = diff(n); if (!ch.length) return;
     pushing[n] = true;
@@ -668,12 +691,13 @@
         known.forEach(function (c) { if (!bad[c.id]) { d.rec[c.id] = mk(n, c.v, c.d); if (pend[n]) delete pend[n][c.id]; } });
         conflicts = res.conflicts; countWrites(res.written.length); markWritten(res.written); countReads(known.length);      // the check reads each record once before it writes
       }
-      meta.last = Date.now(); saveMeta(); setStatus('synced');
+      meta.last = Date.now(); saveMeta(); setStatus('synced'); delete bo[n];
       if (conflicts.length) incremental(n, conflicts);      // someone else changed it first: merge, then upload again
     } catch (e) { if (isQuotaErr(e)) { pushing[n] = false; pauseForQuota(); return; }
+      var b = bo[n] || (bo[n] = { k: 0, until: 0 }); b.k++; b.until = Date.now() + backoffDelay(b.k);
       setStatus(/offline|unavailable|network|Failed to fetch/i.test(String((e && (e.code || e.message)) || e)) ? 'offline' : 'error', friendly(e)); }
     pushing[n] = false;
-    if (diff(n).length && !paused()) schedule(n);   // changes made while sending
+    if (diff(n).length && !paused()) schedule(n, bo[n] ? Math.max(1200, bo[n].until - Date.now()) : 1200);   // changes made while sending, or a try after the wait
   }
   function flush() { NAMES.forEach(function (n) { push(n); }); }
 
@@ -687,11 +711,13 @@
 
   /* ---------- start and stop ---------- */
   function begin() {
+    if (idbFlag() && window.MBShift && window.MBShift.ready && !window.MBShift.isReady() && !begin.waited) { begin.waited = true; window.MBShift.ready(function () { begin.waited = false; begin(); }); return; }      // wait for the orders to load first
     end();
     if (paused()) { setStatus('error', 'The free cloud limit for today is used up. Orders keep saving on this phone and will upload after the daily reset.'); return; }
     setStatus('syncing');
     var watched = 0, once = [];
     NAMES.forEach(function (n) {
+      if (unavailable(n)) return;                                     // orders not loaded on this page: leave that list alone
       var d = dm(n), shown = !listenOnly || !!listenOnly[n];
       if (d.init && !shown) return;                                   // already read once, and this page does not show it
       if (d.init && lowData() && !(listenOnly && listenOnly[n] && (n === 'kitchen' || n === 'avail'))) return;   // over this phone's daily read budget
@@ -750,7 +776,9 @@
     if (paused()) return { ok: 0, failed: NAMES.length };
     setStatus('syncing');
     NAMES.forEach(function (n) { if (!dm(n).init) delete dm(n).retryAt; });   // a person pressing the button may retry a failed first read
-    var res = await Promise.all(NAMES.map(function (n) { return readOnce(n); }));
+    bo = {};      // the person asked: forget the waiting times
+    NAMES.forEach(function (n) { if (dm(n).init && !unavailable(n) && keepIdList(n)) { diff(n); if (lastMissing[n] > 0) { dm(n).init = false; delete dm(n).retryAt; } } });      // orders missing on this phone: read that list in full again, once, to get them back
+    var res = await Promise.all(NAMES.filter(function (n) { return !unavailable(n); }).map(function (n) { return readOnce(n); }));
     var ok = res.filter(Boolean).length, failed = res.length - ok;
     flush();
     if (failed && st.state !== 'error') setStatus('offline', friendly({ code: 'unavailable' }));
@@ -851,7 +879,8 @@
     onStatus: function (f) { listeners.push(f); },
     names: NAMES.slice(),
     pending: pendingCounts,
-    usage: usage, clock: clock,
+    usage: usage, clock: clock, touch: function (n) { if (cfg && DS[n] && !unavailable(n)) schedule(n); }, missing: function () { var o = {}; Object.keys(lastMissing).forEach(function (k) { if (lastMissing[k]) o[k] = lastMissing[k]; }); return o; },
+    backoff: function () { var now = Date.now(), w = 0, nx = 0; Object.keys(bo).forEach(function (k) { if (bo[k].until > now) { w++; if (!nx || bo[k].until < nx) nx = bo[k].until; } }); return { waiting: w, nextAt: nx }; },
     // true once this phone has read the list from the cloud at least once (before that, pending() is not meaningful)
     ready: function (n) { return !!(meta.ds[n] && meta.ds[n].init); },
     publishMenu: async function (json) {
@@ -878,7 +907,7 @@
       try { origSet.call(LS, ON_KEY, '0'); } catch (e) {}
       end(); if (started) await backend.signOut();
     },
-    syncNow: function () { if (!user) return Promise.resolve(); flush(); return Promise.resolve(); },
+    syncNow: function () { if (!user) return Promise.resolve(); bo = {}; flush(); return Promise.resolve(); },      // the person asked: forget the waiting times
     // read every list ONE time (what changed since last time), then upload what waits. Resolves to { ok, failed } (lists read, lists not read)
     pullNow: pullNow,
     // forget what was synced; the next sync treats the cloud as the source for records it has
@@ -886,7 +915,7 @@
   };
 
   /* ---------- automatic ---------- */
-  window.addEventListener('online', function () { if (cfg && origGet.call(LS, ON_KEY) === '1') { if (!started) start(); else flush(); } });
+  window.addEventListener('online', function () { bo = {}; if (cfg && origGet.call(LS, ON_KEY) === '1') { if (!started) start(); else flush(); } });
   document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); });
   setInterval(function () { if (user) { flush(); if (Date.now() - roleTriedAt > ROLE_RETRY) findRole(user.email); } }, 60000);   // findRole does nothing while the saved role is recent
   if (cfg && origGet.call(LS, ON_KEY) === '1') start();

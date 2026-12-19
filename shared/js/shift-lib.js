@@ -72,12 +72,19 @@
      Merge rule for two copies of the same record: higher v wins; same v: a deleted mark wins, then a correction, then the later u (pickRec). */
   var SCHEMA = (window.MBVersion && window.MBVersion.schema) || 2, SCHEMA_KEY = 'marinabays_schema_v1', TEST_KEY = 'marinabays_testmode_v1';
   var badSales = [], badHist = [], delSales = [], otherSales = [], delHist = [], otherHist = [], outdated = false;
+  /* Phase 4: orders can live in IndexedDB (orderdb.js) instead of localStorage. The choice is made per phone and is OFF until a manager moves the phone.
+     In that mode everything below still works on the lists in memory; only loading and saving differ. Pages wait for ready() before they use the data. */
+  var OS = window.MBOrderDB || null;
+  function idb() { return !!OS && OS.mode() === 'idb'; }
+  var READY = !idb(), FAILED = false, STORE_ERR = '', readyCbs = [];
+  function ready(fn) { if (READY || FAILED) { try { fn(); } catch (e) { if (window.console) console.error(e); } } else readyCbs.push(fn); }
+  function runReady() { var l = readyCbs; readyCbs = []; l.forEach(function (fn) { try { fn(); } catch (e) { if (window.console) console.error(e); } }); }
   function testOn() { try { return localStorage.getItem(TEST_KEY) === '1'; } catch (e) { return false; } }
   var TEST = testOn();
   function PR() { return window.MBProblems || null; }
   function noteBad(arr, x) { var k; try { k = JSON.stringify(x); } catch (e) { k = String(x); } if (!arr.some(function (y) { try { return JSON.stringify(y) === k; } catch (e) { return false; } })) arr.push(x); }
   function seenSV(x) { if (x && typeof x === 'object' && +x.sv > SCHEMA) { outdated = true; try { if (window.MBVersion && window.MBVersion.seen) window.MBVersion.seen(x.sv); } catch (e) {} } }
-  function blocked() { try { return outdated || !!(window.MBVersion && window.MBVersion.outdated && window.MBVersion.outdated()); } catch (e) { return outdated; } }
+  function blocked() { try { return outdated || FAILED || !READY || !!(window.MBVersion && window.MBVersion.outdated && window.MBVersion.outdated()); } catch (e) { return outdated; } }
   try { var sm = JSON.parse(localStorage.getItem(SCHEMA_KEY)); if (sm && +sm.v > SCHEMA) { outdated = true; if (window.MBVersion && window.MBVersion.seen) window.MBVersion.seen(sm.v); } } catch (e) {}
   function touch(r) { r.v = (+r.v || 0) + 1; r.u = Date.now(); r.sv = SCHEMA; return r; }
   function pickRec(a, b) {
@@ -105,10 +112,13 @@
       seenSV(x); placeHist(x);
     });
   }
-  var sales = load(SALES_KEY, { sales: [] });
-  loadSalesFrom(sales.sales);
-  var shifts = normShifts(load(SHIFTS_KEY, { nextNo: 1, cur: null, hist: [] }));
-  loadHistFrom(shifts.hist); if (!shifts.nextNo) shifts.nextNo = 1; seenSV(shifts.cur);
+  var sales, shifts;
+  if (!idb()) {
+    sales = load(SALES_KEY, { sales: [] });
+    loadSalesFrom(sales.sales);
+    shifts = normShifts(load(SHIFTS_KEY, { nextNo: 1, cur: null, hist: [] }));
+    loadHistFrom(shifts.hist); if (!shifts.nextNo) shifts.nextNo = 1; seenSV(shifts.cur);
+  } else { sales = { sales: [] }; shifts = { nextNo: 1, cur: null, hist: [] }; }
   function allSalesList() { return sales.sales.concat(delSales, otherSales); }
   function allHistList() { return shifts.hist.concat(delHist, otherHist); }
   function salesOut() { var o = {}, k; for (k in sales) o[k] = sales[k]; o.sales = allSalesList().concat(badSales); return JSON.stringify(o); }
@@ -120,8 +130,12 @@
   function mergeSales() {
     var raw = null; try { raw = localStorage.getItem(SALES_KEY); } catch (e) {}
     if (raw !== null && raw === lastSalesRaw) return;
-    var st = load(SALES_KEY, null), idx = {}, added = false;
+    var st = load(SALES_KEY, null);
     if (!st || !Array.isArray(st.sales)) return;
+    mergeSalesFrom(st.sales);
+  }
+  function mergeSalesFrom(list) {
+    var st = { sales: list }, idx = {}, added = false;
     [sales.sales, delSales, otherSales].forEach(function (l) { l.forEach(function (s) { idx[s.id] = { rec: s, list: l }; }); });
     st.sales.forEach(function (s) {
       var P = PR(), w = (s && typeof s === 'object') ? (P ? P.saleWhy(s) : '') : 'not an order';
@@ -137,8 +151,9 @@
     });
     if (added) sales.sales.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
   }
-  function mergeShifts() {
-    var st = normShifts(load(SHIFTS_KEY, null)), idx = {}, mx = 0;
+  function mergeShifts() { mergeShiftsFrom(normShifts(load(SHIFTS_KEY, null))); }
+  function mergeShiftsFrom(st) {
+    var idx = {}, mx = 0;
     if (!st) return;
     [shifts.hist, delHist, otherHist].forEach(function (l) { l.forEach(function (h) { idx[h.no] = { rec: h, list: l }; }); });
     (st.hist || []).forEach(function (h) {
@@ -161,8 +176,57 @@
   function vaultGone(id) { try { if (window.MBVault) window.MBVault.markGone(id); } catch (e) {} }
   function markSchema() { try { var m = JSON.parse(localStorage.getItem(SCHEMA_KEY)); if (m && +m.v >= SCHEMA) return; } catch (e) {} try { localStorage.setItem(SCHEMA_KEY, JSON.stringify({ v: SCHEMA, at: Date.now() })); } catch (e) {} }
   // a phone that sees data newer than it understands must not write: it would drop fields it does not know
-  function saveSales() { if (blocked()) return false; rev++; var ok = false; try { mergeSales(); var out = salesOut(); localStorage.setItem(SALES_KEY, out); lastSalesRaw = out; ok = true; } catch (e) {} if (ok) markSchema(); vaultSync(!ok); return ok; }
-  function saveShifts() { if (blocked()) return false; rev++; var ok = false; try { mergeShifts(); localStorage.setItem(SHIFTS_KEY, shiftsOut()); ok = true; } catch (e) {} if (ok) markSchema(); try { if (window.MBVault) window.MBVault.saveShifts(shifts); } catch (e) {} return ok; }
+  /* ---- IndexedDB mode (Phase 4): find what changed since the last save and hand only that to orderdb.js ---- */
+  var sigS = {}, sigH = {}, sigBadS = '[]', sigBadH = '[]', sigMeta = '', sigExtra = '{}';
+  function extraProps() { var o = {}, k; for (k in sales) if (k !== 'sales') o[k] = sales[k]; return o; }
+  function resetSigs() {
+    sigS = {}; sigH = {}; allSalesList().forEach(function (r) { sigS[r.id] = JSON.stringify(r); }); allHistList().forEach(function (h) { sigH[h.no] = JSON.stringify(h); });
+    sigBadS = JSON.stringify(badSales); sigBadH = JSON.stringify(badHist); sigMeta = JSON.stringify({ cur: shifts.cur || null, nextNo: shifts.nextNo || 1 }); sigExtra = JSON.stringify(extraProps());
+  }
+  function persistIdb() {
+    var ch = { sales: [], hist: [] }, ns = {}, nh = {}, i, r, t;
+    var A = allSalesList(), H = allHistList();
+    for (i = 0; i < A.length; i++) { r = A[i]; t = JSON.stringify(r); ns[r.id] = t; if (sigS[r.id] !== t) ch.sales.push(r); }
+    for (i = 0; i < H.length; i++) { r = H[i]; t = JSON.stringify(r); nh[r.no] = t; if (sigH[r.no] !== t) ch.hist.push(r); }
+    var bs = JSON.stringify(badSales), bh = JSON.stringify(badHist), meta = { cur: shifts.cur || null, nextNo: shifts.nextNo || 1 }, ms = JSON.stringify(meta), ex = extraProps(), es = JSON.stringify(ex);
+    if (bs !== sigBadS) ch.badSales = badSales; if (bh !== sigBadH) ch.badHist = badHist; if (ms !== sigMeta) ch.meta = meta; if (es !== sigExtra) ch.extra = ex;
+    if (!ch.sales.length && !ch.hist.length && ch.badSales === undefined && ch.badHist === undefined && ch.meta === undefined && ch.extra === undefined) return true;
+    if (!OS.persist(ch)) return false;        // could not write the safety entry: the caller undoes its change
+    sigS = ns; sigH = nh; sigBadS = bs; sigBadH = bh; sigMeta = ms; sigExtra = es;
+    try { if (window.MBCloud && window.MBCloud.touch) { if (ch.sales.length || ch.extra !== undefined) window.MBCloud.touch('sales'); if (ch.hist.length || ch.meta !== undefined) window.MBCloud.touch('shifts'); } } catch (e) {}
+    dualWrite();
+    return true;
+  }
+  // while the old localStorage copy still fits, keep it up to date too, so going back is easy. It is never deleted here.
+  function dualWrite() {
+    try {
+      var st = OS.status(); if (!st.dual) return;
+      var a = salesOut(); if (a.length > 1600000) { OS.stopDual && OS.stopDual(); return; }      // about 3.2 MB: stop before it can fill the phone
+      localStorage.setItem(SALES_KEY, a); localStorage.setItem(SHIFTS_KEY, shiftsOut());
+    } catch (e) { try { OS.stopDual && OS.stopDual(); } catch (x) {} }
+  }
+  function afterHydrate(d) {
+    sales = {}; Object.keys(d.extra || {}).forEach(function (k) { if (k !== 'sales') sales[k] = d.extra[k]; }); sales.sales = [];
+    loadSalesFrom(d.sales.concat(d.badSales || []));
+    shifts = normShifts({ nextNo: d.shiftMeta && d.shiftMeta.nextNo || 1, cur: d.shiftMeta && d.shiftMeta.cur || null, hist: d.hist.concat(d.badHist || []) });
+    loadHistFrom(shifts.hist); if (!shifts.nextNo) shifts.nextNo = 1; seenSV(shifts.cur);
+    resetSigs(); READY = true; rev++; runReady();
+  }
+  if (idb()) {
+    OS.hydrate().then(afterHydrate, function (e) {
+      FAILED = true; STORE_ERR = 'The order storage could not be opened: ' + ((e && e.message) || 'unknown error') + '. Saving is turned off so nothing is overwritten. Close the app and open it again.';
+      try { if (window.MBVersion && window.MBVersion.storeError) window.MBVersion.storeError(STORE_ERR); } catch (x) {}
+      runReady();
+    });
+    OS.onRemote(function (ch) {      // another tab of this phone saved
+      if (!READY) return;
+      mergeSalesFrom((ch.sales || []).concat(ch.badSales || []));
+      if (ch.hist || ch.meta) mergeShiftsFrom(normShifts({ nextNo: ch.meta && ch.meta.nextNo, cur: ch.meta ? ch.meta.cur : undefined, hist: (ch.hist || []).concat(ch.badHist || []) }));
+      resetSigs(); rev++;
+    });
+  }
+  function saveSales() { if (blocked()) return false; rev++; if (idb()) { var okI = persistIdb(); vaultSync(!okI); if (okI) markSchema(); return okI; } var ok = false; try { mergeSales(); var out = salesOut(); localStorage.setItem(SALES_KEY, out); lastSalesRaw = out; ok = true; } catch (e) {} if (ok) markSchema(); vaultSync(!ok); return ok; }
+  function saveShifts() { if (blocked()) return false; rev++; if (idb()) { var okI = persistIdb(); if (okI) markSchema(); try { if (window.MBVault) window.MBVault.saveShifts(shifts); } catch (e) {} return okI; } var ok = false; try { mergeShifts(); localStorage.setItem(SHIFTS_KEY, shiftsOut()); ok = true; } catch (e) {} if (ok) markSchema(); try { if (window.MBVault) window.MBVault.saveShifts(shifts); } catch (e) {} return ok; }
   // put back orders the vault still has (used by the Data page). Skips orders already here (even deleted ones). Returns how many were added.
   function restoreOrders(list) {
     var have = {}, added = {}, n = 0; allSalesList().forEach(function (x) { have[x.id] = 1; });
@@ -174,6 +238,7 @@
   }
   // another tab changed the saved orders or shifts: load them here too
   window.addEventListener('storage', function (e) {
+    if (idb()) return;      // in IndexedDB mode the other tabs are heard through the write-ahead entry (orderdb.js)
     rev++;
     if (e.key === SALES_KEY || e.key === null) { lastSalesRaw = null; var vs = load(SALES_KEY, { sales: [] }); loadSalesFrom(vs.sales); }
     if (e.key === SHIFTS_KEY || e.key === null) {
@@ -934,7 +999,27 @@
     slipFoot(p, fmtDT(Date.now()), '');
   }
 
+  /* ---- for cloud.js, backups and checks in IndexedDB mode ---- */
+  function rawObject(key) { if (!READY) return null; if (key === SALES_KEY) { var o = extraProps(); o.sales = allSalesList().concat(badSales); return o; } var h = {}, k; for (k in shifts) h[k] = shifts[k]; h.hist = allHistList().concat(badHist); return h; }
+  function applyRemote(key, obj) {
+    if (!READY || blocked() || !obj) return false;
+    if (key === SALES_KEY) { if (!Array.isArray(obj.sales)) return false; var ex = {}; Object.keys(obj).forEach(function (k) { if (k !== 'sales') ex[k] = obj[k]; }); sales = ex; sales.sales = []; loadSalesFrom(obj.sales); }
+    else { var cur = obj.cur || null, nx = obj.nextNo; loadHistFrom(Array.isArray(obj.hist) ? obj.hist : []); shifts.cur = cur; shifts.nextNo = Math.max(shifts.nextNo || 1, Number(nx) || 1); seenSV(cur); }
+    rev++; return persistIdb();
+  }
+  // replace everything from backup texts (a restore in IndexedDB mode). Returns true when saved.
+  function replaceAll(salesText, shiftsText) {
+    if (!READY || blocked()) return false;
+    var so = null, ho = null; try { so = JSON.parse(salesText); ho = JSON.parse(shiftsText); } catch (e) { return false; }
+    if (so && Array.isArray(so.sales)) { var ex = {}; Object.keys(so).forEach(function (k) { if (k !== 'sales') ex[k] = so[k]; }); sales = ex; sales.sales = []; loadSalesFrom(so.sales); }
+    if (ho && typeof ho === 'object') { var h2 = normShifts({ nextNo: ho.nextNo || 1, cur: ho.cur || null, hist: Array.isArray(ho.hist) ? ho.hist : [] }); loadHistFrom(h2.hist); shifts.cur = h2.cur; shifts.nextNo = Math.max(shifts.nextNo || 1, h2.nextNo || 1); }
+    rev++; return persistIdb();
+  }
+  function storeTotals() { var A = allSalesList(), t = 0; A.forEach(function (x) { t += Math.round((Number(x && x.net) || 0) * 100); }); return { orders: A.length, centavos: t, shifts: allHistList().length }; }
+  function goBackTexts() { return { sales: salesOut(), shifts: shiftsOut() }; }
   window.MBShift = {
+    ready: ready, isReady: function () { return READY && !FAILED; }, idbMode: idb, storeError: function () { return STORE_ERR; }, rawObject: rawObject, applyRemote: applyRemote, replaceAll: replaceAll, storeTotals: storeTotals,
+    salesText: salesOut, shiftsText: shiftsOut, goBackTexts: goBackTexts,
     num: num, sg: sg, fmtDT: fmtDT, fmtTime: fmtTime, phDate: phDate, r2: r2, restoreOrders: restoreOrders, cupName: cupName, lidName: lidName,
     sales: function () { return sales.sales; }, salesOf: salesOf, makeSale: makeSale, cashOf: cashOf, addSale: addSale, markCorrected: markCorrected, deleteSale: deleteSale, deleteShift: deleteShift, restoreSale: restoreSale, restoreShift: restoreShift, restoreWhy: restoreWhy, deleteAll: deleteAll, customerOrders: customerOrders, removeCustomerName: removeCustomerName, deleted: deleted, allSales: allSales, testMode: testMode, setTestMode: setTestMode, closeBlockers: closeBlockers, deletePrompt: deletePrompt, newId: newId, pickRec: pickRec, isSeriesNo: isSeriesNo, DELETE_WHY: DELETE_WHY, renumber: renumber, syncWarning: syncWarning,
     shifts: function () { return shifts; }, saveShifts: saveShifts, index: cachedIndex, day: day, month: month, settleShift: settleShift, current: current, start: start, close: close, report: report, lastActual: lastActual,
