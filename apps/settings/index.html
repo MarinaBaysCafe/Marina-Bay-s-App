@@ -169,12 +169,13 @@
     C.save(); paint();
   });
   function paintAudit() {
-    var l = MBGuard.list(100);
-    $('audit').innerHTML = l.length ? l.map(function (x) {
+    var all = MBGuard.list(1000), shown = Math.min(all.length, paintAudit.shown || 50), l = all.slice(0, shown);
+    $('audit').onclick = function (e) { if (e.target.closest('[data-more]')) { paintAudit.shown = shown + 50; paintAudit(); } };
+    $('audit').innerHTML = (l.length ? l.map(function (x) {
       var dt = new Date(x.t).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
       return '<div class="row stack"><b>' + esc(x.a) + '</b> <span class="muted">' + esc(dt) + '</span><div class="d">' +
         esc(x.d) + (x.by ? ' · by ' + esc(x.by) : '') + (x.pos ? ' · ' + esc(x.pos) : '') + (x.why ? ' · "' + esc(x.why) + '"' : '') + (x.bf !== undefined || x.af !== undefined ? ' · was ' + esc(baText(x.bf)) + ' now ' + esc(baText(x.af)) : '') + (x.mgr ? ' · manager PIN' : '') + '</div></div>';
-    }).join('') : '<div class="note">Nothing logged yet.</div>';
+    }).join('') : '<div class="note">Nothing logged yet.</div>') + (all.length > shown ? '<button class="add" data-more="1" type="button">Show 50 more (' + (all.length - shown) + ' not shown)</button>' : '');
   }
   function baText(o) { if (o == null) return '-'; if (typeof o !== 'object') return String(o); return Object.keys(o).map(function (k) { return k + ' ' + o[k]; }).join(', ') || '-'; }
   paint(); paintAudit();

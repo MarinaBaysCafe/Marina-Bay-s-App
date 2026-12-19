@@ -117,11 +117,12 @@
 <script src="../../shared/js/app-data.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/stock.js"></script>
 <script src="../../shared/js/pos-config.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, S = window.MBShift, K = window.MBStock, $ = function (id) { return document.getElementById(id); };
   var limited = !!(window.MBRole && MBRole.limited && MBRole.limited());
   var view = limited ? 'move' : 'levels', kind = 'waste', limitKey = '';
@@ -218,8 +219,9 @@
     $('rpUnlinked').innerHTML = ul.length ? ul.slice(0, 80).map(function (x) { return '<div class="row" style="cursor:default"><span class="nm">' + esc(x.ingredient) + '<small>' + esc(x.recipe + (x.size ? ' · ' + x.size : '')) + '</small></span></div>'; }).join('') + (ul.length > 80 ? '<p class="note">and ' + (ul.length - 80) + ' more</p>' : '') : '<p class="note">None.</p>';
     var v = K.variances().reverse().slice(0, 60);
     $('rpVar').innerHTML = v.length ? '<table class="tbl"><tr><th>When</th><th>Item</th><th>Expected</th><th>Counted</th><th>Diff</th></tr>' + v.map(function (x) { return '<tr><td>' + esc(when(x.t)) + '</td><td>' + esc(K.label(x.item)) + '</td><td class="n">' + num(x.expected) + '</td><td class="n">' + num(x.counted) + '</td><td class="n">' + (x.variance > 0 ? '+' : '') + num(x.variance) + '</td></tr>'; }).join('') + '</table>' : '<p class="note">No counts yet.</p>';
-    var mv = K.all().reverse().slice(0, 100);
-    $('rpMoves').innerHTML = mv.length ? '<table class="tbl"><tr><th>When</th><th>What</th><th>Item</th><th>Amount</th><th>Reason</th></tr>' + mv.map(function (e) { return '<tr><td>' + esc(when(e.t)) + '</td><td>' + esc(K.KINDS[e.k] || e.k) + '</td><td>' + esc(K.label(e.item)) + (e.to ? ' &rarr; ' + esc(K.label(e.to)) : '') + '</td><td class="n">' + num(e.q) + '</td><td>' + esc(e.why || e.note || '') + '</td></tr>'; }).join('') + '</table>' : '<p class="note">No movements yet.</p>';
+    var allMv = K.all().reverse(), shown = Math.min(allMv.length, paintReports.shown || 100), mv = allMv.slice(0, shown);
+    $('rpMoves').onclick = function (e) { if (e.target.closest('[data-more]')) { paintReports.shown = shown + 100; paintReports(); } };
+    $('rpMoves').innerHTML = (mv.length ? '<table class="tbl"><tr><th>When</th><th>What</th><th>Item</th><th>Amount</th><th>Reason</th></tr>' + mv.map(function (e) { return '<tr><td>' + esc(when(e.t)) + '</td><td>' + esc(K.KINDS[e.k] || e.k) + '</td><td>' + esc(K.label(e.item)) + (e.to ? ' &rarr; ' + esc(K.label(e.to)) : '') + '</td><td class="n">' + num(e.q) + '</td><td>' + esc(e.why || e.note || '') + '</td></tr>'; }).join('') + '</table>' : '<p class="note">No movements yet.</p>') + (allMv.length > shown ? '<button class="go" data-more="1" type="button">Show 100 more (' + (allMv.length - shown) + ' not shown)</button>' : '');
   }
   $('rpCsv').onclick = function () {
     var head = ['Date', 'Time', 'What', 'Item', 'To', 'Amount', 'Reason', 'Supplier', 'Cost', 'Expected', 'Difference', 'By', 'Note', 'Id'];
@@ -231,7 +233,7 @@
   function paint() { if (view === 'levels') paintLevels(); else if (view === 'move') paintMove(); else if (view === 'count') paintCount(); else paintReports(); }
   if (limited) { document.getElementById('tabs').classList.add('one'); }
   show(view);
-})();
+});
 </script>
 </body>
 </html>

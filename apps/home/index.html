@@ -64,7 +64,7 @@
 <div class="app">
   <div class="top">
     <img src="../../shared/icons/logo-64.png" alt="">
-    <div><b>Marina Bay's Cafe</b><span class="sub">Calm in every cup</span></div>
+    <div><b>Marina Bay's Cafe</b><span class="sub">Calm in every cup</span><span class="syncchip" id="syncChip" hidden></span></div>
     <button class="lock" id="lockBtn" hidden>Lock</button>
   </div>
 
@@ -121,14 +121,16 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/sheets.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/stock.js"></script>
+<script src="../../shared/js/status.js"></script>
 <script src="../../shared/js/backup.js"></script>
 <script src="../../shared/js/checks.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, S = window.MBShift, esc = D.esc, $ = function (id) { return document.getElementById(id); };
   var N = D.peso;
   var LIM = !!(window.MBRole && MBRole.limited());   // cashier phone: no sales totals, no data reminders
@@ -156,6 +158,7 @@
   if (nChk) { $('checkBar').hidden = false; $('checkBar').innerHTML = '<span>' + nChk + (nChk === 1 ? ' record' : ' records') + ' may not make sense</span><a href="../checks/">Review</a>'; $('tChk').textContent = nChk + ' to review'; }
   var bk = window.MBBackup && !LIM ? MBBackup.reminder(7) : null;
   if (bk) { $('bkBar').hidden = false; $('bkBar').innerHTML = '<span>' + esc(bk) + ' Save one so a lost or broken phone does not lose your sales.</span><a href="../data/">Back up</a>'; }
+  if (window.MBStatus) MBStatus.mount($('syncChip'));
   var nProb = window.MBProblems && !LIM ? MBProblems.count() : 0;
   if (nProb) { $('probBar').hidden = false; $('probBar').innerHTML = '<span>' + nProb + (nProb === 1 ? ' saved record is' : ' saved records are') + ' broken and left out of the totals. Nothing was deleted.</span><a href="../data/">See them</a>'; }
   try {
@@ -191,7 +194,15 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('../../sw.js').catch(function () {});
   }
-})();
+  /* a quiet daily job, a few seconds after the page opens: one automatic backup a day (last 7 kept on this phone), and the daily check of the new order storage */
+  setTimeout(function () {
+    try {
+      var OS = window.MBOrderDB; if (!OS) return;
+      if (OS.supported() && window.MBBackup) OS.autoBackup(function () { return JSON.stringify(MBBackup.build()); }, D.todayPH());
+      if (OS.mode() === 'idb' && S.isReady()) { var lc = OS.status().lastCheck; if (!lc || Date.now() - lc.at > 20 * 3600000) OS.check(S.storeTotals()); }
+    } catch (e) {}
+  }, 4000);
+});
 </script>
 </body>
 </html>

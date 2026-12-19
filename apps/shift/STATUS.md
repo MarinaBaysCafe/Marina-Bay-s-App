@@ -23,3 +23,5 @@ Update on 10 December 2026 (hardening Phase 0, safety net): The page now also lo
 Update on 11 December 2026 (hardening Phase 1, sales can never be erased): Deleting an order or a shift asks for a reason (a list plus a details line) and the Manager PIN, then marks it Deleted. Ending a shift is blocked while orders are held in the POS or a receipt is printing, and still warns about unsent orders.
 
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New X-read button on the open shift: the report so far, the items sold, printable, and the shift stays open. A cashier phone gets the blind version without cash figures.
+
+Update on 13 December 2026 (hardening Phase 4, storage and sync strength): Shows the sync status chip (Online or Offline, how many are waiting). The page script waits for the orders to load before it starts (instant in the old storage).

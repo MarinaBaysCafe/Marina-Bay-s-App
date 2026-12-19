@@ -25,3 +25,5 @@ Update on 11 December 2026 (hardening Phase 1, sales can never be erased): The a
 Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale): New Stock reasons card: the waste and adjustment reasons, one per line. Empty means the built in list.
 
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New Policies card with the privacy notice, terms and refund policy (drafts to start, not legal advice).
+
+Update on 13 December 2026 (hardening Phase 4, storage and sync strength): The activity log shows 50 lines at a time.

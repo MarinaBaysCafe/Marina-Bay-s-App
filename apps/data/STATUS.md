@@ -36,3 +36,5 @@ Update on 11 December 2026 (hardening Phase 1, sales can never be erased): New D
 Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale): Restore preview now also says how many stock movements will be added (none are ever removed). Start fresh does not touch stock movements.
 
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New Customer names tool: find the orders with a name and remove the name (sales stay), with a reason and the Manager PIN. The name is not written to the activity log.
+
+Update on 13 December 2026 (hardening Phase 4, storage and sync strength): New Order storage section (move to the new storage with its checks, go back, delete the old copy after approval, storage protection) and Automatic backups (last 7 days, restore). Deleted list shows 50 at a time.

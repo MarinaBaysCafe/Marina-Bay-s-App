@@ -17,3 +17,5 @@ Look (3 December 2026): same header and headings as every page (shared/css/ui.cs
 Update on 10 December 2026 (hardening Phase 0, safety net): The page now also loads problems.js so a broken saved order is skipped instead of crashing the page. No other change.
 
 Update on 11 December 2026 (hardening Phase 1, sales can never be erased): The page loads version.js so it can show the Update needed and TEST MODE bars. No other change.
+
+Update on 13 December 2026 (hardening Phase 4, storage and sync strength): The page script now waits for the orders to load before it starts (instant in the old storage). No other change.

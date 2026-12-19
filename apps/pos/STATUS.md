@@ -54,3 +54,5 @@ Update on 11 December 2026 (hardening Phase 1, sales can never be erased): Delet
 Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale): After a sale that takes an item down to its low limit, one short message shows. It never delays or stops the sale. The order now carries the stock it used.
 
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): A privacy notice shows once per phone when a customer name is first saved. A bar shows receipts that did not print, with Print again. Print again after a good print is marked REPRINT.
+
+Update on 13 December 2026 (hardening Phase 4, storage and sync strength): Shows the sync status chip (Online or Offline, how many are waiting). The page script waits for the orders to load before it starts (instant in the old storage).

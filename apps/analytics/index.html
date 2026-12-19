@@ -77,10 +77,11 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, S = window.MBShift, N = D.peso, esc = D.esc, $ = function (id) { return document.getElementById(id); };
   var IN = '#0d3a4e', OUT = '#b08a57', PR = '#2a7f94';
   var today = S.phDate(Date.now()), idx, range = '30', from, to;
@@ -332,7 +333,7 @@
   paint();
   window.addEventListener('pageshow', function (e) { if (e.persisted) paint(); });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('../../sw.js').catch(function () {});
-})();
+});
 </script>
 </body>
 </html>

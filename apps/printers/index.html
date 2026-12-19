@@ -137,10 +137,11 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var P = window.MBPrinter, S = P.state;
   var $ = MBUtil.$;
   // Enter in a field of the form saves it
@@ -315,7 +316,7 @@
   $('rLogo').onchange = function () { S.receipt.logo = $('rLogo').checked; P.save(); paintPreview(); };
 
   paintList();
-})();
+});
 </script>
 </body>
 </html>

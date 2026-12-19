@@ -48,11 +48,12 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/checks.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, esc = D.esc, list = document.getElementById('list'), issues = [];
   function paint() {
     issues = MBChecks.find();
@@ -77,7 +78,7 @@
   });
   paint();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('../../sw.js').catch(function () {});
-})();
+});
 </script>
 </body>
 </html>

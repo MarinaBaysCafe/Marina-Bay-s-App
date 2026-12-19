@@ -166,19 +166,21 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/kitchen.js"></script>
 <script src="../../shared/js/sheets.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/stock.js"></script>
 <script src="../../shared/js/printq.js"></script>
+<script src="../../shared/js/status.js"></script>
 <script src="../../shared/js/policies.js"></script>
 <script src="../../shared/js/guard.js"></script>
 <script src="../../shared/js/pos-config.js"></script>
 <script src="barcodes.js"></script>
 <script src="charge.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, esc = D.esc, $ = function (id) { return document.getElementById(id); };
   var CART_KEY = 'marinabays_cart_v1';
   var cart = [];
@@ -1128,6 +1130,7 @@
      or no connection / a sync problem. Checking costs a little (it compares every order), so it runs at most every 20 seconds. */
   var syncAt = 0;
   function paintSync(force) {
+    if (window.MBStatus) { MBStatus.paint($('syncChip'), !!force); return; }
     var chip = $('syncChip'), C = window.MBCloud;
     if (!force && Date.now() - syncAt < 20000) return; syncAt = Date.now();
     var s = null, n = 0;
@@ -1147,7 +1150,7 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('../../sw.js').catch(function () {});
   }
-})();
+});
 </script>
 </body>
 </html>

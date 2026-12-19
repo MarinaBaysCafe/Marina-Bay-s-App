@@ -3,3 +3,5 @@ The Stock page. It has four parts. Levels shows every stock item with its level 
 A manager or owner sees all four parts. A limited (cashier) phone sees only the waste form. Nothing recorded here can be edited or deleted. A mistake is fixed by adding an adjustment. Stock levels are worked out each time from the last count, the movements since, and what sales used, so there is nothing to get out of step.
 
 Update on 11 December 2026: this page is new in hardening Phase 2. Tested with a fake browser only, not on a real phone.
+
+Update on 13 December 2026 (hardening Phase 4, storage and sync strength): The page script now waits for the orders to load before it starts (instant in the old storage). No other change.

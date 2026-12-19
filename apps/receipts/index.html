@@ -70,12 +70,13 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/sheets.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/guard.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var S = window.MBShift, D = window.MBData, esc = D.esc, N = D.peso, $ = function (id) { return document.getElementById(id); };
   var today = S.phDate(Date.now());
   var st = { q: '', range: 'today', from: '', to: '', status: 'all', type: 'all', disc: 'all', shift: 'all', limit: 50 };
@@ -247,7 +248,7 @@
   fillSelects(); paint();
   var m = /[?&]id=([^&]+)/.exec(location.search);
   if (m) { var sale = saleById(decodeURIComponent(m[1])); if (sale) { st.range = 'all'; Array.prototype.forEach.call($('chips').children, function (c) { c.classList.toggle('on', c.getAttribute('data-r') === 'all'); }); paint(); openSheet(sale.id); } }
-})();
+});
 </script>
 </body>
 </html>

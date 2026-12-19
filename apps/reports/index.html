@@ -70,6 +70,7 @@
 <script src="../../shared/js/app-data.js"></script>
 <script src="../../shared/js/money.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/stock.js"></script>
@@ -77,7 +78,7 @@
 <script src="../../shared/js/pdf.js"></script>
 <script src="../../shared/js/reports.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, S = window.MBShift, R = window.MBReports, M = window.MBMoney, $ = function (id) { return document.getElementById(id); };
   var view = 'items';
   function esc(s) { return D.esc(s); }
@@ -163,7 +164,7 @@
     MBPdf.save('marina-bays-' + name + '-' + stamp(r) + '.pdf', d); D.toast('PDF saved');
   };
   preset('month');
-})();
+});
 </script>
 </body>
 </html>

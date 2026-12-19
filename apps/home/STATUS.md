@@ -32,3 +32,5 @@ Update on 11 December 2026 (hardening Phase 1, sales can never be erased): The p
 Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale): New Stock tile, and a bar when items are at or below their low limit or below zero (selling is not stopped).
 
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New Reports (managers) and Policies tiles.
+
+Update on 13 December 2026 (hardening Phase 4, storage and sync strength): Shows the sync status chip (Online or Offline, how many are waiting). The page script waits for the orders to load before it starts (instant in the old storage). Home also makes the daily automatic backup and the daily storage check a few seconds after it opens.

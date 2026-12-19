@@ -64,6 +64,19 @@
     <p class="sub-note" id="testInfo" role="status"></p>
     <button class="prow" id="testToggle"><div class="what"><b id="testToggleT">Turn on Test mode</b><span class="s" id="testToggleS">Orders made in Test mode have their own receipt numbers (T-000001) and are kept out of the real sales and reports. Needs no open shift.</span></div><i>&#8250;</i></button>
 
+    <div class="sect">Order storage</div>
+    <p class="sub-note" id="osInfo" role="status"></p>
+    <p class="sub-note" id="osProtect"></p>
+    <button class="prow" id="osMove" hidden><div class="what"><b>Move orders to the new storage</b><span class="s">Takes away the limit of about 6,000 orders. First save a backup file (below), then press this. Your orders are copied, counted and checked before anything switches. The old copy stays until you approve deleting it.</span></div><i>&#8250;</i></button>
+    <button class="prow" id="osProtectBtn" hidden><div class="what"><b>Ask the phone to protect the storage</b><span class="s">Stops the browser from clearing it when the phone is short of space. Also add the app to the Home Screen.</span></div><i>&#8250;</i></button>
+    <button class="prow" id="osBack" hidden><div class="what"><b>Go back to the old storage</b><span class="s">Writes all orders back to the old place. If they are too many to fit, nothing changes and you can save a backup file instead.</span></div><i>&#8250;</i></button>
+    <button class="prow" id="osFinish" hidden><div class="what"><b>Delete the old copy</b><span class="s" id="osFinishWhy"></span></div><i>&#8250;</i></button>
+    <p class="msg" id="osMsg" role="status"></p>
+
+    <div class="sect">Automatic backups</div>
+    <p class="sub-note" id="abInfo"></p>
+    <div id="abList"></div>
+
     <div class="sect">Backup</div>
     <div class="frow"><label for="backupPw">Backup password (optional)</label><input class="field" id="backupPw" type="password" autocomplete="new-password" placeholder="6 or more characters, or leave empty"></div>
     <p class="sub-note">With a password the backup file is locked, so a lost phone or a shared file cannot be read. Keep the password safe. Nobody can open the file without it, not even us. To restore a locked file, type its password in this box first.</p>
@@ -106,12 +119,13 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/sheets.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/backup.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, S = window.MBShift, $ = function (id) { return document.getElementById(id); };
   var KEYS = { menu: 'marinabays_menu_v1', inventory: 'marinabays_inventory_v1', recipes: 'marinabays_recipes_v1', counter: 'marinabays_money_v1',
                expenses: 'marinabays_expenses_v1', sales: 'marinabays_sales_v1', shifts: 'marinabays_shifts_v1', config: 'marinabays_config_v1', invlog: 'marinabays_invlog_v2', kitchen: 'marinabays_kitchen_v1' };
@@ -222,6 +236,16 @@
     rd.onerror = function () { say('The file could not be read.'); };
     rd.readAsText(f);
   };
+  /* ---------- restore from an automatic backup, same checks as a file ---------- */
+  async function restoreText(text, label) {
+    var c = MBBackup.check(text); if (!c.ok) { say(c.error); return; }
+    var pv = MBBackup.preview(c), words = '';
+    if (pv && pv.orders) words += 'Orders: ' + pv.orders.add + ' will be added' + (pv.orders.takeFile ? ', ' + pv.orders.takeFile + ' updated' : '') + (pv.orders.keepHere ? ', ' + pv.orders.keepHere + ' kept because this phone has a newer copy' : '') + '. Orders only on this phone stay. ';
+    if (pv && pv.stock) words += 'Stock movements: ' + pv.stock.add + ' will be added. ';
+    if (!(await S.ask(words + 'Menu, settings and the other lists are replaced by this backup (' + label + '). A copy of what is here now is kept so you can undo.', 'Restore', 'Restore this backup?'))) return;
+    var r = MBBackup.restore(c); if (!r.ok) { say(r.error); return; }
+    D.toast('Backup restored'); setTimeout(function () { location.reload(); }, 700);
+  }
   $('undoRestore').onclick = async function () {
     if (!(await S.ask('Put back the data from before the last restore? What is on this device now will be replaced.', 'Undo restore', 'Undo the restore?'))) return;
     var r = MBBackup.undoRestore(); if (!r.ok) { say(r.error); return; }
@@ -297,12 +321,14 @@
     dl.shifts.forEach(function (h) { rows.push({ kind: 'shift', no: h.no, label: 'Shift ' + h.no + (h.test ? ' (test)' : ''), amt: h.net, d: h.del, n: S.deleted().sales.filter(function (x) { return x.shift === h.no; }).length }); });
     dl.sales.forEach(function (x) { if (x.del && x.del.via === 'shift') return; rows.push({ kind: 'sale', id: x.id, label: (x.rno || 'Order ' + x.n) + (x.test ? ' (test)' : ''), amt: x.net, d: x.del, why: S.restoreWhy(x) }); });
     $('delInfo').textContent = rows.length ? rows.length + (rows.length === 1 ? ' item is' : ' items are') + ' deleted. They are kept, and left out of sales and reports.' : 'Nothing is deleted.';
-    box.innerHTML = rows.slice(0, 60).map(function (r, i) {
+    var shown = Math.min(rows.length, paintDeleted.shown || 50);
+    box.innerHTML = rows.slice(0, shown).map(function (r, i) {
       var when = r.d && r.d.t ? S.fmtDT(r.d.t) : '';
       return '<div class="prow static"><div class="what"><b>' + D.esc(r.label) + ' · ' + D.peso(r.amt || 0) + '</b><span class="s">' + D.esc((r.kind === 'shift' ? r.n + ' orders · ' : '') + 'deleted ' + when + (r.d && r.d.by ? ' by ' + r.d.by : '') + (r.d && r.d.why ? ' · ' + r.d.why : '') + (r.d && r.d.mgr ? ' · manager PIN' : '') + (r.why ? ' · ' + r.why : '')) + '</span></div>' +
         (r.kind === 'shift' || !r.why ? '<button class="btn" data-rs="' + i + '" type="button">Restore</button>' : '') + '</div>';
-    }).join('') + (rows.length > 60 ? '<div class="stat"><span>and ' + (rows.length - 60) + ' more</span><span></span></div>' : '');
+    }).join('') + (rows.length > shown ? '<button class="prow" data-more="1" type="button"><div class="what"><b>Show 50 more</b><span class="s">' + (rows.length - shown) + ' not shown</span></div><i>&#8250;</i></button>' : '');
     box.onclick = async function (e) {
+      if (e.target.closest('[data-more]')) { paintDeleted.shown = shown + 50; paintDeleted(); return; }
       var b = e.target.closest('[data-rs]'); if (!b) return; var r = rows[+b.getAttribute('data-rs')]; if (!r) return;
       var g = await MBGuard.ask({ title: 'Restore ' + r.label, detail: (r.kind === 'shift' ? 'The shift report and its ' + r.n + ' orders come back into the totals.' : 'The order comes back into the totals.') });
       if (!g.ok) return;
@@ -324,6 +350,53 @@
     if (!S.setTestMode(!on)) { D.toast('Could not change Test mode.'); return; }
     D.toast(on ? 'Test mode off' : 'Test mode on'); setTimeout(function () { location.reload(); }, 500);
   };
+  /* ---------- order storage and automatic backups ---------- */
+  var OS = window.MBOrderDB;
+  function osSay(t, bad) { $('osMsg').textContent = t || ''; $('osMsg').className = 'msg ' + (t ? (bad ? 'err' : 'ok') : ''); }
+  function sizeText(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'; }
+  function paintStorage() {
+    if (!OS) { $('osInfo').textContent = 'Not available on this page.'; return; }
+    var st = OS.status(), tot = S.storeTotals(), fin = OS.canFinish();
+    $('osMove').hidden = !(st.mode === 'ls' && st.supported); $('osBack').hidden = !(st.mode === 'idb'); $('osFinish').hidden = !(st.mode === 'idb' && !st.finished);
+    if (st.mode === 'ls') {
+      var used = S.salesText().length + S.shiftsText().length;
+      $('osInfo').textContent = tot.orders + ' orders and ' + tot.shifts + ' shifts are kept in the browser\'s small storage (about ' + sizeText(used * 2) + ' of roughly 5 MB). ' + (st.supported ? 'Moving them to the new storage removes that limit.' : 'This phone cannot use the new storage.');
+    } else {
+      $('osInfo').textContent = 'Orders are in the new storage since ' + S.fmtDT(st.at) + '. When it was moved: ' + (st.verified ? st.verified.orders + ' orders, ' + st.verified.shifts + ' shifts, ' + D.peso(st.verified.centavos / 100) + '. ' : '') + 'Now: ' + tot.orders + ' orders, ' + tot.shifts + ' shifts. Daily check: ' + (st.lastCheck ? (st.lastCheck.ok ? 'matches (' + S.fmtDT(st.lastCheck.at) + ')' : 'DOES NOT MATCH, do not delete the old copy') : 'not run yet') + '. Old copy: ' + (st.finished ? 'deleted' : st.dual ? 'kept and still updated' : 'kept, no longer updated (too big)') + (st.error ? '. Storage problem: ' + st.error : '') + '.';
+      $('osFinishWhy').textContent = fin.ok ? 'Everything has matched for 7 days. This removes the old copy and the move backup. It cannot be undone.' : fin.why;
+      $('osFinish').style.opacity = fin.ok ? '1' : '.55';
+    }
+    OS.protectedNow().then(function (p) { $('osProtect').textContent = 'Storage protection: ' + (p === true ? 'on' : p === false ? 'off (the browser may clear the storage if the phone is short of space)' : 'not supported by this browser'); $('osProtectBtn').hidden = p !== false; });
+  }
+  $('osProtectBtn').onclick = async function () { var r = await OS.protect(); osSay(r ? 'The browser will keep this storage.' : 'The browser did not agree. Add the app to the Home Screen and try again.', !r); paintStorage(); };
+  $('osMove').onclick = async function () {
+    osSay(''); var b = $('osMove'); b.disabled = true;
+    var r = await OS.migrate({ requireBackupWithin: 600000, onStep: function (t) { osSay(t + '...'); } });
+    if (!r.ok) { osSay(r.error, true); b.disabled = false; return; }
+    OS.protect(); MBGuard.log('Move orders to the new storage', r.totals.orders + ' orders, ' + r.totals.shifts + ' shifts', '', { before: { storage: 'browser' }, after: { storage: 'new', orders: r.totals.orders } });
+    osSay('Done. ' + r.totals.orders + ' orders and ' + r.totals.shifts + ' shifts were copied and checked (' + D.peso(r.totals.centavos / 100) + '). Opening the app again...'); setTimeout(function () { location.reload(); }, 1500);
+  };
+  $('osBack').onclick = async function () {
+    if (!(await S.ask('All orders are written back to the old storage and this phone uses it again. If they are too many to fit, nothing changes.', 'Go back', 'Go back to the old storage?'))) return;
+    await OS.idle(); var r = OS.rollback(S.goBackTexts());
+    if (!r.ok) { osSay(r.error, true); return; }
+    MBGuard.log('Go back to the old storage', S.storeTotals().orders + ' orders', ''); osSay('Done. Opening the app again...'); setTimeout(function () { location.reload(); }, 1200);
+  };
+  $('osFinish').onclick = async function () {
+    var c = OS.canFinish(); if (!c.ok) { osSay(c.why, true); return; }
+    if (!(await S.ask('The old copy and the backup made when you moved are deleted. The orders stay in the new storage. This cannot be undone.', 'Delete the old copy', 'Delete the old copy?'))) return;
+    var g = await MBGuard.ask({ title: 'Delete the old copy of the orders', detail: 'After this you cannot go back to the old storage.' }); if (!g.ok) return;
+    var r = await OS.finish(); if (!r.ok) { osSay(r.error, true); return; } MBGuard.log('Delete the old copy of the orders', '', g.reason); osSay('The old copy is deleted.'); paintStorage();
+  };
+  async function paintAutoBackups() {
+    if (!OS || !OS.supported()) { $('abInfo').textContent = 'Not available on this phone.'; return; }
+    var l = await OS.autoBackups(), box = $('abList');
+    $('abInfo').textContent = l.length ? 'This phone saves a copy by itself once a day and keeps the last 7. They stay on this phone. They do not replace a backup file, because they are lost if the phone is lost.' : 'No automatic backup yet. The first is saved the next time the Home page opens.';
+    box.innerHTML = l.map(function (x, i) { return '<div class="prow static"><div class="what"><b>' + D.esc(x.day) + '</b><span class="s">' + sizeText(x.size) + '</span></div><button class="btn" data-ab="' + i + '" type="button">Restore</button></div>'; }).join('');
+    box.onclick = async function (e) { var b = e.target.closest('[data-ab]'); if (!b) return; var x = l[+b.getAttribute('data-ab')]; var t = await OS.autoBackupText(x.day); if (!t) { say('That backup could not be read.'); return; } restoreText(t, x.day); };
+  }
+  if (OS && OS.mode() === 'idb') { var lc = OS.status().lastCheck; if (!lc || Date.now() - lc.at > 20 * 3600000) OS.check(S.storeTotals()).then(paintStorage); }
+  paintStorage(); paintAutoBackups();
   $('custQ').oninput = function () {
     var n = S.customerOrders($('custQ').value).length;
     $('custInfo').textContent = $('custQ').value.trim().length < 2 ? '' : (n ? n + (n === 1 ? ' order has' : ' orders have') + ' this name.' : 'No orders have this name.'); $('custGo').hidden = !n;
@@ -346,7 +419,7 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('../../sw.js').catch(function () {});
   }
-})();
+});
 </script>
 </body>
 </html>

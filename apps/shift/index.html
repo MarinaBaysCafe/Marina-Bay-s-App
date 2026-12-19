@@ -42,7 +42,7 @@
 <div class="app">
   <div class="top">
     <a class="logo" href="../home/" aria-label="Home"><img src="../../shared/icons/logo-64.png" alt=""></a>
-    <div><b>Marina Bay's Cafe</b><span class="sub">Shift</span></div>
+    <div><b>Marina Bay's Cafe</b><span class="sub">Shift</span><span class="syncchip" id="syncChip" hidden></span></div>
     <nav class="apps" aria-label="Apps"><a href="../pos/">POS</a><a href="../home/">Home</a></nav>
   </div>
 
@@ -84,15 +84,17 @@
 <script src="../../shared/js/vault.js"></script>
 <script src="../../shared/js/version.js"></script>
 <script src="../../shared/js/problems.js"></script>
+<script src="../../shared/js/orderdb.js"></script>
 <script src="../../shared/js/shift-lib.js"></script>
 <script src="../../shared/js/sheets.js"></script>
 <script src="../../shared/js/guard.js"></script>
 <script src="../../shared/js/daily-inv.js"></script>
 <script src="../../shared/js/money.js"></script>
 <script src="../../shared/js/reports.js"></script>
+<script src="../../shared/js/status.js"></script>
 <script src="../../shared/js/backup.js"></script>
 <script>
-(function () {
+MBShift.ready(function () {
   var D = window.MBData, S = window.MBShift, esc = D.esc, $ = function (id) { return document.getElementById(id); };
   var N = D.peso;
   var LIM = !!(window.MBRole && MBRole.limited());   // cashier phone: close the shift blind, no totals, no report
@@ -357,7 +359,8 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('../../sw.js').catch(function () {});
   }
-})();
+  if (window.MBStatus) MBStatus.mount(document.getElementById('syncChip'));
+});
 </script>
 </body>
 </html>
