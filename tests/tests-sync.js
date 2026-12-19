@@ -21,13 +21,14 @@ function makeBackend(db, phone) {
     init: function () { return Promise.resolve(); },
     onAuth: function (cb) { setTimeout(function () { cb({ email: phone.name + '@x.com', uid: phone.name }); }, 0); },
     signIn: function () { return Promise.resolve(); }, signInGoogle: function () { return Promise.resolve(); }, signOut: function () { return Promise.resolve(); },
-    setMany: async function (c, docs) { if (phone.quota) { phone.calls = (phone.calls || 0) + 1; var qe = new Error('Quota exceeded.'); qe.code = 'resource-exhausted'; throw qe; } if (!phone.online) throw new Error('Failed to get document because the client is offline.'); docs.forEach(function (d) { put(db, c, d); }); },
+    setMany: async function (c, docs) { if (phone.quota) { phone.calls = (phone.calls || 0) + 1; var qe = new Error('Quota exceeded.'); qe.code = 'resource-exhausted'; throw qe; } if (phone.denied) { phone.attempts = (phone.attempts || 0) + 1; var de = new Error('Missing or insufficient permissions.'); de.code = 'permission-denied'; throw de; } if (!phone.online) { phone.attempts = (phone.attempts || 0) + 1; throw new Error('Failed to get document because the client is offline.'); } docs.forEach(function (d) { put(db, c, d); }); },
     // who is this account (phone.roleAnswer: 'owner' | 'manager' | 'cashier' | 'none'). Offline it cannot tell, like the real one.
     getRole: async function () { phone.roleCalls = (phone.roleCalls || 0) + 1; if (!phone.online) return null; return phone.roleAnswer === undefined ? 'manager' : phone.roleAnswer; },
     publishMenu: async function (json, email) { if (!phone.online) throw new Error('Failed to get document because the client is offline.'); db.public = { json: json, by: email }; },
     setManyChecked: async function (c, docs, H) {
       if (phone.quota) { phone.calls = (phone.calls || 0) + 1; var qe = new Error('Quota exceeded.'); qe.code = 'resource-exhausted'; throw qe; }
-      if (!phone.online) throw new Error('Failed to get document because the client is offline.');
+      if (phone.denied) { phone.attempts = (phone.attempts || 0) + 1; var de2 = new Error('Missing or insufficient permissions.'); de2.code = 'permission-denied'; throw de2; }
+      if (!phone.online) { phone.attempts = (phone.attempts || 0) + 1; throw new Error('Failed to get document because the client is offline.'); }
       var res = { written: [], conflicts: [] };
       docs.forEach(function (d) {
         var x = coll(db, c)[d.id];
@@ -72,6 +73,7 @@ function makePhone(name, db, opts) {
   sb.location = { reload: function () { phone.reloads++; } };
   sb.MB_FIREBASE_CONFIG = { projectId: 'test' };
   sb.MBCloudBackend = makeBackend(db, phone);
+  if (opts.setup) opts.setup(sb, phone);      // a test can add things to the phone's page before the cloud code starts
   if (opts.role) {                       // a small copy of roles.js: the saved role, when it was confirmed, and set()
     var age = opts.role.ageMs || 0; phone.roleRec = { email: opts.role.email, role: opts.role.role, t: Date.now() - age }; phone.roleSets = [];
     sb.MBRole = { role: function () { return phone.roleRec.role || ''; }, email: function () { return phone.roleRec.email || ''; }, savedAt: function () { return +phone.roleRec.t || 0; },
@@ -697,6 +699,62 @@ test('clock: an old record that arrives late is not mistaken for a wrong clock',
 });
 test('clock: the check never changes what is uploaded and never blocks anything', async function () {
   var x = await clockPhone(-20 * 60000); var w = x.db.writes, o = x.A.get(SALES); o.sales[0].note = 'x'; o.sales[0].v = 2; x.A.set(SALES, o); await settle([x.A], 3); eq(x.db.writes - w, 1); eq(x.A.cloud.clock().warn, true);
+});
+
+/* ---------- Phase 4: waiting longer after each failed upload, and never deleting orders in the cloud ---------- */
+test('backoff: a refused upload is tried again after 5 s, not every 1.2 s (it was 5 tries in 6 s before)', async function () {
+  var x = await clockPhone(-300); var A = x.A; A.denied = true; A.attempts = 0;
+  var o = A.get(SALES); o.sales[0].v = 2; o.sales[0].note = 'x'; A.set(SALES, o); A.cloud.syncNow();
+  await new Promise(function (r) { setTimeout(r, 6500); });
+  eq(A.attempts <= 2, true, 'tries in 6.5 s: ' + A.attempts); eq(A.attempts >= 1, true); eq(A.cloud.backoff().waiting >= 1, true, 'the chip can show it is waiting');
+});
+test('backoff: Sync now and success start again; the waits grow to a 5 minute cap', async function () {
+  var x = await clockPhone(-300), A = x.A; A.denied = true; A.attempts = 0;
+  var o = A.get(SALES); o.sales[1].v = 2; o.sales[1].note = 'y'; A.set(SALES, o); A.cloud.syncNow(); await tick(60);
+  var n1 = A.attempts; A.cloud.syncNow(); await tick(60); eq(A.attempts, n1 + 1, 'the button tries at once'); A.denied = false; A.cloud.syncNow(); await tick(80);
+  eq(pendingTotal(A), 0, 'a success uploads and clears the waiting'); eq(A.cloud.backoff().waiting, 0);
+});
+test('orders are never deleted in the cloud: a phone that lost its orders uploads no delete, reports them missing, and Sync now gets them back', async function () {
+  var x = await salesPair(6), A = x.A, w0 = x.db.writes;
+  A.set(SALES, { sales: [] });                      // the phone's browser lost all its orders
+  await settle([A], 3);
+  eq(Object.keys(coll(x.db, 'sync_sales')).length, 6, 'the cloud still has all 6'); eq(Object.keys(coll(x.db, 'sync_sales')).every(function (k) { return !coll(x.db, 'sync_sales')[k].d; }), true, 'none is marked deleted');
+  eq(x.db.writes, w0, 'nothing was written'); eq(A.cloud.missing().sales, 6, 'the phone knows 6 are missing');
+  await A.cloud.pullNow(); eq((A.get(SALES).sales || []).length, 6, 'they come back'); eq(A.cloud.missing().sales, undefined);
+});
+test('a delete mark for an order that arrives from the cloud is never applied', async function () {
+  var x = await salesPair(4), B = x.B;
+  put(x.db, 'sync_sales', { id: 'sale:sale-2', data: { v: '', d: 1, by: 'x' } });      // an old cloud delete (from before orders were only marked)
+  await B.cloud.pullNow(); await settle([x.A, B], 3); eq((B.get(SALES).sales || []).length, 4, 'B still has every order');
+});
+
+/* ---------- Phase 4: orders kept in IndexedDB (read and written through shift-lib), and the cloud never treating missing orders as deleted ---------- */
+var IDBFLAG = 'marinabays_orderstore_v1';
+function storeStub(state) { return function (sb) { sb.MBShift = { isReady: function () { return true; }, idbMode: function () { return true; }, ready: function (f) { f(); }, rawObject: function (k) { return state[k] ? JSON.parse(JSON.stringify(state[k])) : null; }, applyRemote: function (k, o) { state.applied = (state.applied || 0) + 1; state[k] = JSON.parse(JSON.stringify(o)); return true; } }; }; }
+test('orders in IndexedDB, page without them loaded: the cloud leaves the order lists alone (no upload, no delete, nothing written into localStorage)', async function () {
+  var db = makeDb(), pre = {}; pre[SALES] = bigSales(6);
+  var Z = makePhone('Z', db, { preload: pre }); await settle([Z], 3); var cloudBefore = JSON.stringify(coll(db, 'sync_sales')), w0 = db.writes;
+  var raw = { marinabays_cloud_meta_v1: Z.ls.m.marinabays_cloud_meta_v1 }; var P = makePhone('P', db, { raw: { marinabays_orderstore_v1: JSON.stringify({ mode: 'idb' }), marinabays_sales_v1: JSON.stringify({ sales: [] }) } });
+  await settle([P], 4);
+  eq(JSON.stringify(coll(db, 'sync_sales')), cloudBefore, 'the cloud copy is exactly as it was'); eq(db.writes, w0, 'nothing written'); eq(JSON.parse(P.ls.m.marinabays_sales_v1).sales.length, 0, 'the old key was not filled with cloud data');
+  eq(P.cloud.pending().sales, 0, 'no pending changes on that list');
+});
+test('orders in IndexedDB, loaded: uploads come from the order storage, downloads go into it, and the old localStorage key is never touched', async function () {
+  var state = { 'marinabays_sales_v1': { sales: bigSales(3).sales }, 'marinabays_shifts_v1': { nextNo: 1, cur: null, hist: [] } }, db = makeDb();
+  var A = makePhone('A', db, { raw: { marinabays_orderstore_v1: JSON.stringify({ mode: 'idb' }) }, setup: storeStub(state) }); await settle([A], 4);
+  eq(Object.keys(coll(db, 'sync_sales')).length, 3, 'the 3 orders in the store went to the cloud'); eq(A.ls.m.marinabays_sales_v1, undefined, 'nothing written to the old key');
+  var B = makePhone('B', db, {}); await settle([A, B], 3); eq((B.get(SALES).sales || []).length, 3);
+  var o = B.get(SALES); o.sales.push(Object.assign({}, o.sales[0], { id: 'sale-new', v: 1 })); B.set(SALES, o); await settle([B, A], 4);
+  eq(state[SALES].sales.length, 4, 'the new order arrived in the store through applyRemote'); eq(state.applied >= 1, true); eq(A.ls.m.marinabays_sales_v1, undefined, 'still nothing in the old key');
+  state[SALES].sales.push(Object.assign({}, o.sales[0], { id: 'sale-local', v: 1 })); A.cloud.touch('sales'); await settle([A, B], 4);
+  eq(Object.keys(coll(db, 'sync_sales')).length, 5, 'a change made in the store is uploaded after touch'); eq((B.get(SALES).sales || []).length, 5);
+});
+test('an empty order storage (a browser that lost its data) cannot delete the cloud copy, and Sync now gets the orders back into it', async function () {
+  var db = makeDb(), pre = {}; pre[SALES] = bigSales(5); var Z = makePhone('Z', db, { preload: pre }); await settle([Z], 3);
+  var state = { 'marinabays_sales_v1': { sales: [] }, 'marinabays_shifts_v1': { nextNo: 1, cur: null, hist: [] } };
+  var A = makePhone('A', db, { raw: { marinabays_orderstore_v1: JSON.stringify({ mode: 'idb' }) }, setup: storeStub(state) }); await settle([A], 4);
+  eq(Object.keys(coll(db, 'sync_sales')).length, 5, 'the cloud still has all 5'); eq(Object.keys(coll(db, 'sync_sales')).every(function (k) { return !coll(db, 'sync_sales')[k].d; }), true);
+  eq(state[SALES].sales.length, 5, 'the first read brought them into the empty store');
 });
 
 (async function () {

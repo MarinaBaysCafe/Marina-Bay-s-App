@@ -89,6 +89,18 @@ function tick() { return new Promise(function (r) { setImmediate(r); }); }
   ok(st.waiting === 1 && st.err === 'Wrong secret code.', 'a refusal from the sheet keeps the order waiting and shows the reason');
   b = browser([sale('a', { t: NOW })], function () { return Promise.resolve({ json: function () { return Promise.reject(new Error('x')); } }); }); cfgOn(b);
   await b.H.send(); ok(b.H.status().waiting === 1 && /did not answer/.test(b.H.status().err), 'an answer that is not from the script (wrong address) is a failure, not a success');
+  /* ---- Phase 4: a sheet that keeps failing is tried less and less often, stops after 10 tries, and never blocks anything ---- */
+  var nf = 0; b = browser([sale('a', { t: NOW })], function () { nf++; return Promise.reject(new Error('Failed to fetch')); }); cfgOn(b);
+  var fake = Date.now(); b.ctx.Date.now = function () { return fake; };
+  await b.H.send(); ok(nf === 1 && b.H.status().fails === 1, 'retry cap: the first failure is counted');
+  fake += 5000; b.H.kick(); await tick(); ok(nf === 1, 'retry cap: 5 seconds later it does not try again (it waits 30 seconds)');
+  fake += 31000; b.H.kick(); await tick(); await tick(); ok(nf === 2 && b.H.status().fails === 2, 'retry cap: after the wait it tries once more');
+  fake += 30000; b.H.kick(); await tick(); ok(nf === 2, 'retry cap: the second wait is a minute, so 30 seconds is too soon');
+  for (var q = 0; q < 12; q++) { fake += 31 * 60000; b.H.kick(); await tick(); await tick(); }
+  ok(nf === 10 && b.H.status().stopped === true && /Press Send now/.test(b.H.status().err), 'retry cap: it stops by itself after 10 failures and says so (' + nf + ' tries)');
+  fake += 60 * 60000; b.H.kick(); await tick(); ok(nf === 10, 'retry cap: no more automatic tries once stopped');
+  await b.H.send(); ok(nf === 11 && b.H.status().fails === 1 && b.H.status().stopped === false, 'retry cap: the Send now button tries at once and starts again');
+  ok(b.H.status().waiting === 1, 'retry cap: the order is still waiting and nothing was lost');
   b = browser([sale('a', { t: NOW })]); cfgOn(b); b.ctx.navigator.onLine = false; res = await b.H.send();
   ok(res.offline === true && b.calls.length === 0, 'when the phone says it is offline, nothing is tried');
   var okTest = browser([], function () { return Promise.resolve({ json: function () { return Promise.resolve({ ok: true, name: 'Cafe orders', orders: 12 }); } }); }); cfgOn(okTest);
