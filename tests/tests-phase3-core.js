@@ -149,10 +149,10 @@ test('legal receipt lines print only when you fill them in, and nothing is made 
 });
 
 /* ---------- print queue ---------- */
-function fakePrinter(results) { var calls = []; return { calls: calls, state: { receipt: {} }, hasDrawer: function () { return false; }, print: async function (kind, fn, opts) { var lines = []; var p = new Proxy({}, { get: function (t, k) { return function () { lines.push([].slice.call(arguments).filter(function (a) { return typeof a === 'string'; }).join(' ')); }; } }); fn(p); calls.push({ kind: kind, opts: opts, text: lines.join('\n') }); var r = results.shift(); if (r instanceof Error) throw r; return r || ''; } }; }
+function fakePrinter(results) { var calls = []; return { calls: calls, state: { receipt: {} }, hasDrawer: function () { return false; }, print: async function (kind, fn, opts) { var lines = []; var p = new Proxy({}, { get: function (t, k) { return function () { lines.push([].slice.call(arguments).filter(function (a) { return typeof a === 'string'; }).join(' ')); }; } }); fn(p); calls.push({ kind: kind, opts: opts, text: lines.join('\n') }); var r = results.shift(); if (r instanceof Error) throw r; return r === undefined ? 'Sent to Printer 1' : r; } }; }
 function oneSale(S) { S.start(0, 'Ana'); var s = S.makeSale([{ name: 'Latte', price: 100, qty: 1, addons: [] }], { disc: 0, discs: [], splits: [{ id: 'cash', name: 'Cash', cash: true, amt: 100 }], type: 'dine' }); S.addSale(s); return s; }
 test('print queue: a failed print keeps the order, queues one job, a retry prints it once and clears it', async function () {
-  var fp = fakePrinter(['Could not print: printer is off', '']), S = boot({}, { printer: fp }), s = oneSale(S);
+  var fp = fakePrinter(['Could not print: printer is off']), S = boot({}, { printer: fp }), s = oneSale(S);
   MBPrintQ.fail(s.id, 'sale', 'Could not print: printer is off'); MBPrintQ.fail(s.id, 'sale', 'Could not print: printer is off');
   eq(S.sales().length, 1, 'the order is safe'); eq(MBPrintQ.count(), 1, 'queued once, never twice'); eq(MBPrintQ.list()[0].tries, 2);
   var id = MBPrintQ.list()[0].id, a = await MBPrintQ.retry(id); eq(a.ok, false); eq(MBPrintQ.list()[0].tries, 3); eq(MBPrintQ.list()[0].next, 0, 'after 3 tries it stops trying by itself');
@@ -160,18 +160,31 @@ test('print queue: a failed print keeps the order, queues one job, a retry print
   eq(S.sales().length, 1); eq(S.allSales().length, 1);
 });
 test('print queue: a double tap prints once; a job that was printing when the page closed may have printed and is reprinted as a copy', async function () {
-  var fp = fakePrinter(['', '']), S = boot({}, { printer: fp }), s = oneSale(S); MBPrintQ.fail(s.id, 'sale', 'x'); var id = MBPrintQ.list()[0].id;
+  var fp = fakePrinter([]), S = boot({}, { printer: fp }), s = oneSale(S); MBPrintQ.fail(s.id, 'sale', 'x'); var id = MBPrintQ.list()[0].id;
   var r = await Promise.all([MBPrintQ.retry(id), MBPrintQ.retry(id)]); eq(r.filter(function (x) { return x.ok; }).length, 1, 'only one print started'); eq(fp.calls.length, 1);
   MBPrintQ.fail(s.id, 'sale', 'x'); var q = JSON.parse(store.marinabays_printq_v1); q.jobs[0].state = 'sending'; q.jobs[0].last = Date.now() - 120000; store.marinabays_printq_v1 = JSON.stringify(q);
   eq(MBPrintQ.list()[0].state, 'unknown'); var r2 = await MBPrintQ.retry(MBPrintQ.list()[0].id); eq(r2.ok, true); eq(/REPRINT/.test(fp.calls[1].text), true, 'possibly printed already: marked as a copy');
 });
-test('print queue: waits 15 s, 1 min, 5 min, then stops; a missing order drops the job; a throwing printer is just a failure', async function () {
-  var fp = fakePrinter([new Error('Bluetooth lost'), 'Could not print']), S = boot({}, { printer: fp }), s = oneSale(S);
-  var t0 = Date.now(); var j1 = MBPrintQ.fail(s.id, 'sale', 'x'); eq(j1.next - t0 >= 14000 && j1.next - t0 < 16000, true); var j2 = MBPrintQ.fail(s.id, 'sale', 'x'); eq(j2.next - t0 >= 59000 && j2.next - t0 < 61000, true);
-  MBPrintQ.tick(); eq(fp.calls.length, 0, 'not due yet');
-  var q = JSON.parse(store.marinabays_printq_v1); q.jobs[0].next = Date.now() - 1; store.marinabays_printq_v1 = JSON.stringify(q); MBPrintQ.tick(); await sleep(20); eq(fp.calls.length, 1, 'one automatic try when due'); eq(MBPrintQ.list()[0].tries, 3); eq(MBPrintQ.list()[0].next, 0);
-  MBPrintQ.tick(); await sleep(10); eq(fp.calls.length, 1, 'no more automatic tries');
-  MBPrintQ.fail('sale-gone', 'sale', 'x'); var g = await MBPrintQ.retry('sale-gone|sale'); eq(g.ok, false); eq(MBPrintQ.list().some(function (x) { return x.order === 'sale-gone'; }), false);
+test('print queue: it never prints again by itself, a printer that throws is a failure, a missing order drops the job', async function () {
+  var fp = fakePrinter([new Error('Bluetooth lost'), 'Could not print: still off']), S = boot({}, { printer: fp }), s = oneSale(S);
+  var j1 = MBPrintQ.fail(s.id, 'sale', 'Could not print: x'); eq(j1.next, 0, 'no time is set for an automatic try'); MBPrintQ.fail(s.id, 'sale', 'Could not print: x');
+  var q = JSON.parse(store.marinabays_printq_v1); q.jobs[0].next = Date.now() - 1000; store.marinabays_printq_v1 = JSON.stringify(q); MBPrintQ.tick(); await sleep(30); eq(fp.calls.length, 0, 'even a job that looks due is not printed by itself');
+  var r = await MBPrintQ.retry(MBPrintQ.list()[0].id); eq(r.ok, false); eq(/Bluetooth lost/.test(r.error), true); eq(MBPrintQ.list()[0].err.indexOf('Could not print: Bluetooth lost'), 0, 'a printer that throws is stored as a failure');
+  MBPrintQ.fail('sale-gone', 'sale', 'Could not print: x'); var g = await MBPrintQ.retry('sale-gone|sale'); eq(g.ok, false); eq(MBPrintQ.list().some(function (x) { return x.order === 'sale-gone'; }), false);
+});
+test('print queue: only "Could not print" is a failure. "Sent to Printer 1" is a success and never queues (this was the double print bug)', async function () {
+  var S = boot({}, { printer: fakePrinter([]) }), s = oneSale(S);
+  eq(MBPrintQ.result(s.id, 'sale', 'Sent to Printer 1'), null); eq(MBPrintQ.count(), 0, 'a good print is not queued');
+  eq(MBPrintQ.result(s.id, 'sale', 'Sent to Print dialog'), null); eq(MBPrintQ.count(), 0);
+  eq(MBPrintQ.result(s.id, 'sale', '') , null); eq(MBPrintQ.count(), 0, 'cancelled or no printer: nothing queued');
+  eq(!!MBPrintQ.result(s.id, 'sale', 'Could not print: the printer did not answer'), true); eq(MBPrintQ.count(), 1);
+  eq(MBPrintQ.result(s.id, 'sale', ''), null); eq(MBPrintQ.count(), 1, 'a cancelled try does not clear it');
+  MBPrintQ.result(s.id, 'sale', 'Sent to Printer 1'); eq(MBPrintQ.count(), 0, 'a good print clears it');
+  eq(MBPrintQ.isFailure('Could not print: x') && !MBPrintQ.isFailure('Sent to X') && !MBPrintQ.isFailure(''), true);
+});
+test('print queue: entries made by the old mistake (a good print stored as an error) are removed when a page opens', async function () {
+  var S = boot({ marinabays_printq_v1: { jobs: [{ id: 'a|sale', order: 'a', kind: 'sale', tries: 1, state: 'failed', err: 'Sent to Printer 1', t: 1, last: 1, next: 0 }, { id: 'b|sale', order: 'b', kind: 'sale', tries: 1, state: 'failed', err: 'Could not print: off', t: 1, last: 1, next: 0 }] } }, { printer: fakePrinter([]) });
+  eq(MBPrintQ.purgeBogus(), 1); eq(MBPrintQ.list().map(function (j) { return j.order; }), ['b']);
 });
 test('print queue: a full storage does not lose the order or crash', async function () {
   var S = boot({}, { printer: fakePrinter([]) }), s = oneSale(S); failKey = 'marinabays_printq_v1'; var j = MBPrintQ.fail(s.id, 'sale', 'x'); failKey = null; eq(!!j, true); eq(S.sales().length, 1);

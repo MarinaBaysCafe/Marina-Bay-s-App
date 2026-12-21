@@ -35,6 +35,12 @@ async function blobBytes(w) { return new Promise(function (r) { var f = new w.Fi
   K.click(w, $('pdfBtn')); await sleep(60); fs.writeFileSync('/tmp/disc-test.pdf', await blobBytes(w));
   K.click(w, d.querySelector('#tabs button[data-v="margin"]')); await sleep(60); ok(/margin/i.test($('mgSum').textContent) && /Spanish Latte/.test($('mgBody').textContent), 'margin: summary and items');
   K.click(w, $('pdfBtn')); await sleep(60); fs.writeFileSync('/tmp/margin-test.pdf', await blobBytes(w)); ok(w.__downloaded.indexOf('margin') > -1, 'margin: PDF downloaded');
+  // per shift records
+  K.click(w, d.querySelector('#tabs button[data-v="shifts"]')); await sleep(80);
+  ok(/1 shifts/.test($('shSum').textContent) && /open/.test($('shBody').textContent) && /Ana/.test($('shBody').textContent) && /Total/.test($('shBody').textContent), 'shifts: one row per shift with the cashier, open or closed, and a total (' + $('shSum').textContent + ')');
+  K.click(w, $('csvBtn')); await sleep(80); var scsv = await blobText(w); ok(/Shift,POS,Opened by,Closed by/.test(scsv) && /,open$/m.test(scsv), 'shifts: CSV downloaded');
+  K.click(w, $('pdfBtn')); await sleep(80); var spdf = await blobBytes(w); fs.writeFileSync('/tmp/shifts-test.pdf', spdf); ok(/shifts/.test(w.__downloaded) && spdf.slice(0, 5).toString() === '%PDF-', 'shifts: PDF downloaded');
+  K.click(w, d.querySelector('#shBody tr[data-sh]')); await sleep(80); ok(d.getElementById('v-items').classList.contains('on') && $('shift').value === '1', 'shifts: tapping a shift opens its items sold');
   setv(w, $('from'), '2026-12-12'); setv(w, $('to'), '2026-12-10'); await sleep(40); ok(/not after/.test($('msg').textContent), 'reports: a From date after the To date is refused with a message');
   w.close();
 
@@ -79,10 +85,10 @@ async function blobBytes(w) { return new Promise(function (r) { var f = new w.Fi
   inp = null;
 
   // ---- print queue bar ----
-  var q = base(); q.marinabays_printq_v1 = { jobs: [{ id: 's1|sale', order: 's1', kind: 'sale', tries: 3, state: 'failed', err: 'printer off', t: Date.now(), last: Date.now(), next: 0 }] };
+  var q = base(); q.marinabays_printq_v1 = { jobs: [{ id: 's1|sale', order: 's1', kind: 'sale', tries: 3, state: 'failed', err: 'Could not print: printer off', t: Date.now(), last: Date.now(), next: 0 }] };
   dom = await K.open('apps/pos/', { seed: q, wait: 1200 }); w = dom.window; d = w.document;
   ok(!d.getElementById('pq').hidden && /1 receipt did not print/.test(d.getElementById('pq').textContent) && /saved/.test(d.getElementById('pq').textContent), 'print queue: the POS shows that a receipt did not print and the order is saved (' + d.getElementById('pq').textContent + ')');
-  var calls = 0; w.MBPrinter.print = async function () { calls++; return ''; };
+  var calls = 0; w.MBPrinter.print = async function () { calls++; return 'Sent to Printer 1'; };
   K.click(w, d.querySelector('#pq [data-pq]')); await sleep(200);
   ok(calls === 1 && d.getElementById('pq').hidden && !w.localStorage.getItem('marinabays_printq_v1').includes('s1|sale'), 'print queue: Print again prints it once and the bar goes away'); w.close();
 

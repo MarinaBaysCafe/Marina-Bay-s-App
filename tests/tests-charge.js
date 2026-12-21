@@ -295,7 +295,7 @@ function lastSale(w) { var s = w.MBShift.sales(); return s[s.length - 1]; }
   // 11. Phase 3: "Print again" marks a copy unless the first print failed; a failed print is queued and the order is safe
   dom = await pos(base); c = await openCharge(dom); w = c.w; d = c.d;
   var printed = [], failNext = true;
-  w.MBPrinter.print = async function (kind, fn) { var out = []; fn(new Proxy({}, { get: function (t, k) { return function () { out.push([].slice.call(arguments).filter(function (a) { return typeof a === 'string'; }).join(' ')); }; } })); printed.push(out.join('\n')); if (failNext) { failNext = false; return 'Could not print: printer is off'; } return ''; };
+  w.MBPrinter.print = async function (kind, fn) { var out = []; fn(new Proxy({}, { get: function (t, k) { return function () { out.push([].slice.call(arguments).filter(function (a) { return typeof a === 'string'; }).join(' ')); }; } })); printed.push(out.join('\n')); if (failNext) { failNext = false; return 'Could not print: printer is off'; } return 'Sent to Printer 1'; };
   click(w, d.getElementById('payGo')); await sleep(120); await readBack(w, d); await sleep(150);
   var psale = w.MBShift.sales()[0];
   ok(printed.length === 1 && w.MBShift.sales().length === 1, 'print queue: the order is saved even though the first print failed');

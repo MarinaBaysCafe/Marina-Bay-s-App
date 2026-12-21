@@ -19,7 +19,8 @@ function setv(w, el, v) { el.value = v; el.dispatchEvent(new w.Event('input', { 
   ok(dom.errors.length === 0, 'stock: opens with no script errors (' + dom.errors.join('|') + ')');
   var rows = [].map.call(d.querySelectorAll('#lvList .row'), function (r) { return r.textContent.replace(/\s+/g, ' ').trim(); });
   ok(rows.length === 4 && rows.some(function (r) { return /^Milk.*-0\.4$/.test(r); }), 'levels: the items from the Bar, Kitchen and Stockroom lists, with what two sales used (' + rows.join(' | ') + ')');
-  ok(/4 items/.test($('lvSummary').textContent) && /below zero/.test($('lvSummary').textContent), 'levels: the summary says how many are below zero');
+  ok(/4 items/.test($('lvSummary').textContent) && !/below zero/.test($('lvSummary').textContent), 'levels: items with no starting stock are not called below zero (' + $('lvSummary').textContent + ')');
+  ok(/no starting stock yet/.test($('lvList').textContent), 'levels: they say no starting stock yet');
   // low limit
   K.click(w, d.querySelector('#lvList .row[data-k="bar|Milk"]')); await sleep(50);
   ok(!$('limitForm').hidden && /Bar · Milk/.test($('limitLabel').textContent), 'limit: tapping an item opens its limit box');
@@ -98,7 +99,10 @@ function setv(w, el, v) { el.value = v; el.dispatchEvent(new w.Event('input', { 
   ok(dom.errors.length === 0 && !d.getElementById('stockBar').hidden && /1 stock item is low: Milk/.test(d.getElementById('stockBar').textContent) && /Selling is not stopped/.test(d.getElementById('stockBar').textContent), 'home: a bar says Milk is low and that selling is not stopped (' + d.getElementById('stockBar').textContent + ')');
   w.close();
   dom = await K.open('apps/home/', { seed: base(), wait: 1000 }); w = dom.window; d = w.document;
-  ok(!d.getElementById('stockBar').hidden && !/ low/.test(d.getElementById('stockBar').textContent) && /below zero/.test(d.getElementById('stockBar').textContent), 'home: with no limit set it only mentions items below zero, not low ones'); w.close();
+  ok(d.getElementById('stockBar').hidden, 'home: items nobody has counted do not raise a false warning'); w.close();
+  var neg = base(); neg.marinabays_stockmv_v1 = { days: { '2026-12-11': [{ id: 'mv-9', t: Date.now() - 9000, k: 'in', item: 'bar|Milk', q: 0.1, dev: 'x' }] } };
+  dom = await K.open('apps/home/', { seed: neg, wait: 1000 }); w = dom.window; d = w.document;
+  ok(!d.getElementById('stockBar').hidden && /below zero/.test(d.getElementById('stockBar').textContent) && !/ low/.test(d.getElementById('stockBar').textContent), 'home: an item that was added to and then used up is called below zero'); w.close();
   var clean = base(); clean.marinabays_sales_v1 = { sales: [] };
   dom = await K.open('apps/home/', { seed: clean, wait: 1000 }); w = dom.window; d = w.document;
   ok(d.getElementById('stockBar').hidden, 'home: no bar when there is nothing to warn about'); w.close();

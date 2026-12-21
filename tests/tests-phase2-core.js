@@ -111,9 +111,14 @@ test('a sale that cannot be saved takes nothing off the stock', function () {
 
 /* ---------- warnings never block ---------- */
 test('negative stock and a missing recipe warn and never block a sale', function () {
-  var S = boot(); S.start(0, 'Ana'); for (var i = 0; i < 5; i++) eq(!!sale(S), true); eq(MBStock.negativeItems().length >= 2, true);
+  var S = boot(); S.start(0, 'Ana'); MBStock.add({ k: 'in', item: 'bar|Beans', q: 1 }); MBStock.add({ k: 'in', item: 'bar|Milk', q: 0.1 }); for (var i = 0; i < 5; i++) eq(!!sale(S), true); eq(MBStock.negativeItems().length >= 2, true, 'items that were added to and then used up are below zero');
   eq(!!sale(S, [{ name: 'Tea', itemId: 'i9', price: 5, qty: 1, addons: [] }]), true); eq(MBStock.noRecipe()[0].name, 'Tea'); eq(MBStock.noRecipe()[0].n, 1);
   sale(S, [{ name: 'Tea', itemId: 'i9', price: 5, qty: 2, addons: [] }]); eq(MBStock.noRecipe()[0].n, 3); eq(MBStock.noRecipe().length, 1);
+});
+test('an item nobody has counted or added stock to is never called negative or low (no false alarms before a starting count)', function () {
+  var S = boot(); S.start(0, 'Ana'); MBStock.setMin('bar|Beans', 5); for (var i = 0; i < 4; i++) sale(S);
+  near(lvl('bar|Beans'), -4); eq(MBStock.negativeItems(), [], 'not negative: there is no starting stock'); eq(MBStock.lowItems(), [], 'not low either'); eq(MBStock.levels()['bar|Beans'].base, false);
+  MBStock.add({ k: 'in', item: 'bar|Beans', q: 8 }); eq(MBStock.levels()['bar|Beans'].base, true); eq(MBStock.lowItems().length, 1, 'with a starting point the warning works (8 added, 4 used, 4 left, limit 5)');
 });
 test('low stock: a limit per item, a warning once when a sale takes it down to the limit, never again for the same drop', function () {
   var S = boot(); S.start(0, 'Ana'); MBStock.add({ k: 'in', item: 'bar|Beans', q: 3 }); eq(MBStock.setMin('bar|Beans', 2), true); eq(MBStock.minOf('bar|Beans'), 2);
