@@ -150,8 +150,8 @@ MBShift.ready(function () {
     var out = '', last = '';
     rows.forEach(function (r) {
       var sh = sheetOf(r.key); if (sh !== last) { last = sh; out += '<div class="grp">' + esc(K.SHEET_NAMES[sh] || sh) + '</div>'; }
-      var m = K.minOf(r.key), cls = r.q < 0 ? 'neg' : (m > 0 && r.q <= 0 ? 'out' : (m > 0 && r.q <= m ? 'low' : ''));
-      var hint = !r.counted && !r.moved && !r.used ? 'not counted yet' : (!r.counted ? 'no count yet' : '');
+      var m = K.minOf(r.key), cls = !r.base ? '' : (r.q < 0 ? 'neg' : (m > 0 && r.q <= 0 ? 'out' : (m > 0 && r.q <= m ? 'low' : '')));
+      var hint = !r.base ? 'no starting stock yet (count it or add stock in)' : (!r.counted ? 'no count yet' : '');
       out += '<button class="row" data-k="' + esc(r.key) + '"><span class="nm">' + esc(K.parseKey(r.key).name) + '<small>' + (m > 0 ? 'low at ' + num(m) : 'no low limit') + (hint ? ' · ' + hint : '') + '</small></span><span class="lv ' + cls + '">' + num(r.q) + '</span></button>';
     });
     box.innerHTML = out;

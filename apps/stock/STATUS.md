@@ -5,3 +5,5 @@ A manager or owner sees all four parts. A limited (cashier) phone sees only the 
 Update on 11 December 2026: this page is new in hardening Phase 2. Tested with a fake browser only, not on a real phone.
 
 Update on 13 December 2026 (hardening Phase 4, storage and sync strength): The page script now waits for the orders to load before it starts (instant in the old storage). No other change.
+
+Update on 19 December 2026 (fixes after Phase 4): Items with no starting stock show a grey note instead of a red number.

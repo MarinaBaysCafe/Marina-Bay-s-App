@@ -35,7 +35,7 @@
   .tbl { width: 100%; border-collapse: collapse; font-size: 13px; } .tbl td, .tbl th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; } .tbl td.n, .tbl th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .tbl tr.sz td { color: var(--muted); font-size: 12px; padding-top: 3px; padding-bottom: 3px; } .tbl tr.tot td { font-weight: 700; }
   .wrap { overflow-x: auto; } .note { padding: 10px 16px; font-size: 13px; color: var(--muted); }
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); background: #fff; position: sticky; bottom: 0; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); background: #fff; position: sticky; bottom: 0; }
   .tabs button { min-height: 52px; border: none; background: none; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; } .tabs button.on { color: #0d3a4e; font-weight: 700; box-shadow: inset 0 3px 0 #0d3a4e; }
   .warnrow { color: #b3261e; }
 </style>
@@ -62,9 +62,10 @@
     <section class="view on" id="v-items"><div class="sum" id="itSum"></div><div class="wrap" id="itBody"></div></section>
     <section class="view" id="v-tax"><div class="sum" id="txSum"></div><div class="wrap" id="txBody"></div></section>
     <section class="view" id="v-disc"><div class="sum" id="dsSum"></div><div id="dsBody"></div></section>
+    <section class="view" id="v-shifts"><div class="sum" id="shSum"></div><div class="wrap" id="shBody"></div></section>
     <section class="view" id="v-margin"><div class="sum" id="mgSum"></div><div class="wrap" id="mgBody"></div></section>
   </main>
-  <nav class="tabs" id="tabs" aria-label="Reports"><button data-v="items" class="on">Items sold</button><button data-v="tax">Tax</button><button data-v="disc">Discounts and voids</button><button data-v="margin">Margin</button></nav>
+  <nav class="tabs" id="tabs" aria-label="Reports"><button data-v="items" class="on">Items sold</button><button data-v="tax">Tax</button><button data-v="disc">Discounts and voids</button><button data-v="shifts">Shifts</button><button data-v="margin">Margin</button></nav>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../../shared/js/app-data.js"></script>
@@ -130,6 +131,16 @@ MBShift.ready(function () {
       '<div class="grp">Corrected orders</div><div class="wrap">' + (x.corrected.length ? '<table class="tbl"><tr><th>Date</th><th>Receipt</th><th class="n">Amount</th><th>Employee</th></tr>' + x.corrected.map(function (q) { return '<tr><td>' + esc(q.date) + '</td><td>' + esc(q.rno) + '</td><td class="n">' + N(q.cents) + '</td><td>' + esc(q.emp) + '</td></tr>'; }).join('') + '</table>' : '<p class="note">No corrected orders in this period.</p>') + '</div>';
     return x;
   }
+  function paintShifts(r) {
+    $('shiftRow').hidden = true; var x = R.shiftsReport(r.from, r.to), z = x.total;
+    $('shSum').innerHTML = '<b>' + x.rows.length + '</b> shifts · <b>' + z.orders + '</b> orders · net <b>' + N(z.net) + '</b> · cash difference <b>' + N(z.diff) + '</b>' + (x.deleted ? '<br><small>' + x.deleted + ' deleted shifts are not counted (see Discounts and voids).</small>' : '');
+    function t(ms) { return ms ? S.fmtDT(ms) : ''; }
+    $('shBody').innerHTML = x.rows.length ? '<table class="tbl"><tr><th>Shift</th><th>Cashier</th><th>Opened</th><th>Closed</th><th class="n">Orders</th><th class="n">Gross</th><th class="n">Disc.</th><th class="n">Net</th><th class="n">Cash</th><th class="n">E-wallet</th><th class="n">Expected</th><th class="n">Counted</th><th class="n">Diff.</th></tr>' + x.rows.map(function (q) {
+      return '<tr data-sh="' + q.no + '" style="cursor:pointer"><td><b>' + q.no + '</b>' + (q.open ? ' <small>open</small>' : '') + '</td><td>' + esc(q.openedBy + (q.closedBy && q.closedBy !== q.openedBy ? ' / ' + q.closedBy : '')) + '</td><td>' + esc(t(q.openedAt)) + '</td><td>' + esc(q.open ? '' : t(q.closedAt)) + '</td><td class="n">' + q.orders + '</td><td class="n">' + P(q.gross) + '</td><td class="n">' + P(q.discounts) + '</td><td class="n">' + P(q.net) + '</td><td class="n">' + P(q.cash) + '</td><td class="n">' + P(q.ewallet) + '</td><td class="n">' + P(q.expected) + '</td><td class="n">' + (q.actual == null ? '' : P(q.actual)) + '</td><td class="n ' + (q.diff && q.diff !== 0 ? 'warnrow' : '') + '">' + (q.diff == null ? '' : P(q.diff)) + '</td></tr>';
+    }).join('') + '<tr class="tot"><td>Total</td><td></td><td></td><td></td><td class="n">' + z.orders + '</td><td class="n">' + P(z.gross) + '</td><td class="n">' + P(z.discounts) + '</td><td class="n">' + P(z.net) + '</td><td class="n">' + P(z.cash) + '</td><td class="n">' + P(z.ewallet) + '</td><td></td><td></td><td class="n">' + P(z.diff) + '</td></tr></table><p class="note">Tap a shift to see the items it sold.</p>' : '<p class="note">No shifts in this period.</p>';
+    $('shBody').onclick = function (e) { var tr = e.target.closest('tr[data-sh]'); if (!tr) return; view = 'items'; [].forEach.call(document.querySelectorAll('.view'), function (s) { s.classList.toggle('on', s.id === 'v-items'); }); [].forEach.call(document.querySelectorAll('#tabs button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === 'items'); }); shiftOptions(r); $('shift').value = tr.getAttribute('data-sh'); paint(); };
+    return x;
+  }
   function paintMargin(r) {
     $('shiftRow').hidden = true; var m = R.margin(r.from, r.to);
     $('mgSum').innerHTML = 'Sales without VAT <b>' + N(m.sales) + '</b> · cost of goods <b>' + N(m.cogs) + '</b> · margin <b>' + N(m.margin) + '</b> (' + m.pct + '%)' + (m.estimated ? '<br><small>' + m.estimated + ' older orders had no cost saved. Their cost uses today\'s recipe, so it is an estimate.</small>' : '') + (m.noCost.length ? '<br><small>' + m.noCost.length + ' items were sold with no recipe cost. Their cost counts as 0, so the margin may look too high.</small>' : '');
@@ -139,21 +150,25 @@ MBShift.ready(function () {
   function paint() {
     var r = range(); if (!r) { $('msg').textContent = 'Choose a From date that is not after the To date.'; return; } $('msg').textContent = '';
     if (view === 'items') shiftOptions(r);
-    return view === 'items' ? paintItems(r) : view === 'tax' ? paintTax(r) : view === 'disc' ? paintDisc(r) : paintMargin(r);
+    return view === 'items' ? paintItems(r) : view === 'tax' ? paintTax(r) : view === 'disc' ? paintDisc(r) : view === 'shifts' ? paintShifts(r) : paintMargin(r);
   }
   function stamp(r) { return r.from + (r.from === r.to ? '' : '-to-' + r.to); }
   function title(r) { return 'Marina Bay\'s Cafe, ' + r.from + (r.from === r.to ? '' : ' to ' + r.to); }
   $('csvBtn').onclick = function () {
-    var r = range(); if (!r) return; var name = { items: 'items-sold', tax: 'tax-report', disc: 'discounts-and-voids', margin: 'margin' }[view], text;
-    if (view === 'items') text = R.itemsCsv(R.itemsSold(r.from, r.to, { shift: shiftNo() })); else if (view === 'tax') text = R.taxCsv(R.taxReport(r.from, r.to)); else if (view === 'disc') text = R.discountCsv(R.discountReport(r.from, r.to)); else text = R.marginCsv(R.margin(r.from, r.to));
+    var r = range(); if (!r) return; var name = { items: 'items-sold', tax: 'tax-report', disc: 'discounts-and-voids', shifts: 'shifts', margin: 'margin' }[view], text;
+    if (view === 'items') text = R.itemsCsv(R.itemsSold(r.from, r.to, { shift: shiftNo() })); else if (view === 'shifts') text = R.shiftsCsv(R.shiftsReport(r.from, r.to)); else if (view === 'tax') text = R.taxCsv(R.taxReport(r.from, r.to)); else if (view === 'disc') text = R.discountCsv(R.discountReport(r.from, r.to)); else text = R.marginCsv(R.margin(r.from, r.to));
     D.download('marina-bays-' + name + '-' + stamp(r) + '.csv', text, 'text/csv'); D.toast('CSV saved');
   };
   $('pdfBtn').onclick = function () {
-    var r = range(); if (!r) return; var d, name = { items: 'items-sold', tax: 'tax-report', disc: 'discounts-and-voids', margin: 'margin' }[view];
+    var r = range(); if (!r) return; var d, name = { items: 'items-sold', tax: 'tax-report', disc: 'discounts-and-voids', shifts: 'shifts', margin: 'margin' }[view];
     if (view === 'items') { var it = R.itemsSold(r.from, r.to, { shift: shiftNo() }), rows = []; it.rows.forEach(function (e) { rows.push({ bold: true, cells: [e.name, 'All sizes', String(e.qty), P(e.cents)] }); if (e.sizes.length > 1 || (e.sizes[0] && e.sizes[0].opt)) e.sizes.forEach(function (z) { rows.push(['   ' + (z.opt || 'Regular'), '', String(z.qty), P(z.cents)]); }); }); rows.push({ bold: true, cells: ['Total', '', String(it.totalQty), P(it.totalCents)] });
       d = { title: 'Items sold', subtitle: title(r) + (shiftNo() != null ? ', shift ' + shiftNo() : ''), sections: [{ headers: ['Item', 'Size', 'Sold', 'Sales (PHP)'], widths: [250, 90, 60, 115], align: ['l', 'l', 'r', 'r'], rows: rows, note: 'Corrected and deleted orders are not counted.' }] }; }
     else if (view === 'tax') { var t = R.taxReport(r.from, r.to), z = t.total; var tr = t.rows.map(function (q) { return [q.date, q.first + (q.last && q.last !== q.first ? ' to ' + q.last : ''), String(q.orders), P(q.gross), P(q.senior), P(q.pwd), P(q.other), P(q.net), P(q.exempt), P(q.vatable), P(q.vat), String(q.deleted)]; }); tr.push({ bold: true, cells: ['Total', '', String(z.orders), P(z.gross), P(z.senior), P(z.pwd), P(z.other), P(z.net), P(z.exempt), P(z.vatable), P(z.vat), String(z.deleted)] });
       d = { title: 'Tax report', landscape: true, subtitle: title(r), sections: [{ headers: ['Date', 'Receipts', 'Orders', 'Gross', 'Senior', 'PWD', 'Other', 'Net', 'VAT-exempt', 'VATable', 'VAT', 'Deleted'], widths: [58, 150, 42, 62, 54, 48, 52, 62, 66, 60, 50, 46], align: ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'], rows: tr, note: 'Amounts in PHP. Built from the VAT split saved with each order. Check it with your accountant before you file.' }] }; }
+    else if (view === 'shifts') { var sx = R.shiftsReport(r.from, r.to), sz = sx.total, T = function (m) { return m ? S.fmtDT(m) : ''; };
+      var sr = sx.rows.map(function (q) { return [String(q.no) + (q.open ? ' (open)' : ''), q.openedBy + (q.closedBy && q.closedBy !== q.openedBy ? ' / ' + q.closedBy : ''), T(q.openedAt), q.open ? '' : T(q.closedAt), String(q.orders), P(q.gross), P(q.discounts), P(q.net), P(q.cash), P(q.ewallet), P(q.expected), q.actual == null ? '' : P(q.actual), q.diff == null ? '' : P(q.diff)]; });
+      sr.push({ bold: true, cells: ['Total', '', '', '', String(sz.orders), P(sz.gross), P(sz.discounts), P(sz.net), P(sz.cash), P(sz.ewallet), '', '', P(sz.diff)] });
+      d = { title: 'Shifts', landscape: true, subtitle: title(r), sections: [{ headers: ['Shift', 'Cashier', 'Opened', 'Closed', 'Orders', 'Gross', 'Disc.', 'Net', 'Cash', 'E-wallet', 'Expected', 'Counted', 'Diff.'], widths: [46, 86, 92, 92, 42, 56, 48, 58, 58, 54, 56, 54, 44], align: ['l', 'l', 'l', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'], rows: sr, note: 'Amounts in PHP. Difference is the counted cash minus the expected cash. Deleted shifts are not included.' }] }; }
     else if (view === 'disc') { var x = R.discountReport(r.from, r.to);
       d = { title: 'Discounts and voids', subtitle: title(r), sections: [{ heading: 'By discount type', headers: ['Type', 'Amount (PHP)'], widths: [350, 165], align: ['l', 'r'], rows: x.byType.map(function (q) { return [q.name, P(q.cents)]; }) }, { heading: 'By employee', headers: ['Employee', 'Amount (PHP)'], widths: [350, 165], align: ['l', 'r'], rows: x.byEmp.map(function (q) { return [q.name, P(q.cents)]; }) },
         { heading: 'Deleted orders', headers: ['Date', 'Receipt', 'Amount', 'By and why'], widths: [60, 85, 60, 310], align: ['l', 'l', 'r', 'l'], rows: x.deleted.map(function (q) { return [q.date, q.rno, P(q.cents), (q.by || '') + (q.why ? ' - ' + q.why : '') + (q.mgr ? ' - manager PIN' : '')]; }) },

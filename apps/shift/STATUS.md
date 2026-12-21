@@ -25,3 +25,5 @@ Update on 11 December 2026 (hardening Phase 1, sales can never be erased): Delet
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New X-read button on the open shift: the report so far, the items sold, printable, and the shift stays open. A cashier phone gets the blind version without cash figures.
 
 Update on 13 December 2026 (hardening Phase 4, storage and sync strength): Shows the sync status chip (Online or Offline, how many are waiting). The page script waits for the orders to load before it starts (instant in the old storage).
+
+Update on 19 December 2026 (fixes after Phase 4): Ending a shift clears that shift's tickets from the kitchen board.

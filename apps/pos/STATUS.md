@@ -56,3 +56,5 @@ Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): A privacy notice shows once per phone when a customer name is first saved. A bar shows receipts that did not print, with Print again. Print again after a good print is marked REPRINT.
 
 Update on 13 December 2026 (hardening Phase 4, storage and sync strength): Shows the sync status chip (Online or Offline, how many are waiting). The page script waits for the orders to load before it starts (instant in the old storage).
+
+Update on 19 December 2026 (fixes after Phase 4): A good print no longer goes to the print queue. The queue never prints by itself.

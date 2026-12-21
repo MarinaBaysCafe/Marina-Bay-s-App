@@ -338,7 +338,7 @@
         ctx.setMode('done'); renderDone();
         var cash = S.cashOf(sale) > 0;
         if (cfg.autoPrint) {
-          MBPrinter.print('pos', function (p) { S.saleReceipt(p, sale); }, { sale: true, cash: cash }).then(function (m) { if (m) { D.toast(m); if (window.MBPrintQ) MBPrintQ.fail(sale.id, 'sale', m); } else if (window.MBPrintQ) MBPrintQ.ok(sale.id, 'sale'); }).catch(function (e) { if (window.MBPrintQ) MBPrintQ.fail(sale.id, 'sale', e && e.message); });      // the order is already saved; a receipt that did not print waits in the print queue
+          MBPrinter.print('pos', function (p) { S.saleReceipt(p, sale); }, { sale: true, cash: cash }).then(function (m) { if (m) D.toast(m); if (window.MBPrintQ) MBPrintQ.result(sale.id, 'sale', m); }).catch(function (e) { if (window.MBPrintQ) MBPrintQ.fail(sale.id, 'sale', 'Could not print: ' + (e && e.message)); });      // the order is already saved; a receipt that did not print waits in the print queue
         }
         // drawer printers that are not printing this receipt still open the drawer
         if (MBPrinter.hasDrawer()) MBPrinter.openDrawer({ cash: cash, skipReceiptPrinters: cfg.autoPrint }).then(function (m) { if (m) D.toast(m); }).catch(function () {});
@@ -408,7 +408,7 @@
       var old = btn.textContent; btn.disabled = true; btn.textContent = 'Printing...';
       // an order whose first print failed is printed as the original; one that was printed already is marked REPRINT (a copy)
       var queued = window.MBPrintQ && MBPrintQ.has(lastSale.id, 'sale'), sid = lastSale.id;
-      try { var m = await MBPrinter.print('pos', function (p) { if (!queued) p.center('*** REPRINT ***'); S.saleReceipt(p, lastSale); }); if (m) { D.toast(m); if (window.MBPrintQ) MBPrintQ.fail(sid, 'sale', m); } else if (window.MBPrintQ) MBPrintQ.ok(sid, 'sale'); }
+      try { var m = await MBPrinter.print('pos', function (p) { if (!queued) p.center('*** REPRINT ***'); S.saleReceipt(p, lastSale); }); if (m) D.toast(m); if (window.MBPrintQ) MBPrintQ.result(sid, 'sale', m); }
       finally { btn.disabled = false; btn.textContent = old; }
     }
     function openStart() {
