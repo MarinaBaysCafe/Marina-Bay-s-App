@@ -96,6 +96,15 @@
     list.forEach(function (t) { if (t.id === id && !t.done) { t.done = 1; t.doneT = Date.now(); hit = true; } });
     return hit && save(list);
   }
+  /* When a shift ends, the tickets that are still open for it leave the board (they are marked done by the system, so Recall can still bring one back).
+     Before this they stayed on the kitchen screen until someone pressed Done, even a day later. Returns how many were cleared. */
+  function closeShift(no) {
+    if (no == null) return 0;
+    var list = load(), n = 0;
+    list.forEach(function (t) { if (!t.done && t.shift === no) { t.done = 1; t.doneT = Date.now(); t.auto = 1; n++; } });
+    if (n) save(list);
+    return n;
+  }
   // the last RECALL_N done tickets, newest first
   function recent() {
     return load().filter(function (t) { return t.done; }).sort(function (a, b) { return (b.doneT || 0) - (a.doneT || 0); }).slice(0, RECALL_N);
@@ -132,7 +141,7 @@
   }
   function retry() { try { if (window.MBCloud) window.MBCloud.syncNow(); } catch (e) {} }
 
-  window.MBKitchen = {
+  window.MBKitchen = { closeShift: closeShift,
     KEY: KEY, LATE_MS: LATE_MS, WAIT_MS: WAIT_MS, RECALL_N: RECALL_N,
     list: load, open: open, recent: recent, send: send, voidOrder: voidOrder, markDone: markDone, recall: recall,
     status: status, retry: retry, diffLines: diffLines, norm: norm

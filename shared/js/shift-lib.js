@@ -823,6 +823,7 @@
     var r = report(cur, { closedAt: at || Date.now(), closedBy: String(closedBy || '').trim(), actual: actual });
     r.v = 1; r.u = Date.now(); r.sv = SCHEMA; if (cur.test) r.test = 1;
     shifts.hist.push(r); shifts.cur = null; rememberUser(r.closedBy); saveShifts();
+    try { if (window.MBKitchen && window.MBKitchen.closeShift) window.MBKitchen.closeShift(r.no); } catch (e) {}      // tickets of this shift leave the kitchen board
     invSync(datesOf(r.no));      // the cups and lids of this shift go to OUT on the Inventory sheet
     return r;
   }

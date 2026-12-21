@@ -105,6 +105,22 @@
     return { from: from, to: to, orders: n, sales: sales, vat: vat, cogs: cogs, margin: sales - cogs, pct: sales > 0 ? Math.round((sales - cogs) / sales * 1000) / 10 : 0, estimated: est, rows: rows, noCost: Object.keys(noCost).map(function (k) { return { name: k.split('|')[0], opt: k.slice(k.indexOf('|') + 1), n: noCost[k] }; }) };
   }
 
+  /* ---------- one row per shift: every shift that was opened in the period, with its money and its cash count ---------- */
+  function shiftRow(h, open) {
+    var d = {}; ['startCash', 'cashPayments', 'cash', 'ewallet', 'paidOut', 'expected', 'actual', 'diff', 'gross', 'discounts', 'corrected', 'net'].forEach(function (k) { d[k] = tc(h[k]); });
+    return { no: h.no, pos: h.pos || '', openedBy: h.openedBy || '', closedBy: h.closedBy || '', openedAt: h.openedAt || 0, closedAt: open ? 0 : (h.closedAt || 0), open: !!open, orders: num(h.orders), test: !!h.test,
+      gross: d.gross, discounts: d.discounts, corrected: d.corrected, net: d.net, cash: d.cash, ewallet: d.ewallet, startCash: d.startCash, paidOut: d.paidOut, expected: d.expected, actual: open ? null : d.actual, diff: open ? null : d.diff };
+  }
+  function shiftsReport(from, to) {
+    var S = env().S, rows = [];
+    S.shifts().hist.forEach(function (h) { if (h && h.openedAt) { var k = S.phDate(h.openedAt); if (k >= from && k <= to) rows.push(shiftRow(h, false)); } });
+    var cur = S.current(); if (cur && cur.openedAt) { var kc = S.phDate(cur.openedAt); if (kc >= from && kc <= to) { var r = S.report(cur, {}); r.no = cur.no; r.pos = cur.pos; r.openedBy = cur.openedBy; r.openedAt = cur.openedAt; rows.push(shiftRow(r, true)); } }
+    rows.sort(function (a, b) { return a.no - b.no; });
+    var tot = { orders: 0, gross: 0, discounts: 0, corrected: 0, net: 0, cash: 0, ewallet: 0, paidOut: 0, diff: 0 }; rows.forEach(function (x) { Object.keys(tot).forEach(function (k) { tot[k] += x[k] || 0; }); });
+    var del = 0; (S.deleted().shifts || []).forEach(function (h) { if (h.openedAt && !h.test) { var k = S.phDate(h.openedAt); if (k >= from && k <= to) del++; } });
+    return { from: from, to: to, rows: rows, total: tot, deleted: del };
+  }
+
   /* ---------- X-read: the report so far, without closing the shift ---------- */
   function xread(blind) {
     var E = env(), S = E.S, cur = S.current(); if (!cur) return null;
@@ -137,6 +153,12 @@
   function cell(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function csv(rows) { return rows.map(function (r) { return r.map(cell).join(','); }).join('\r\n'); }
   function P(c) { return env().M.fromC(c).toFixed(2); }
+  function shiftsCsv(r) {
+    var T = function (t) { return t ? env().S.fmtDT(t) : ''; };
+    var out = [['Shift', 'POS', 'Opened by', 'Closed by', 'Opened', 'Closed', 'Orders', 'Gross sales', 'Discounts', 'Net sales', 'Cash sales', 'E-wallet', 'Starting cash', 'Paid out', 'Expected cash', 'Counted cash', 'Difference', 'Status']];
+    r.rows.forEach(function (x) { out.push([x.no, x.pos, x.openedBy, x.closedBy, T(x.openedAt), T(x.closedAt), x.orders, P(x.gross), P(x.discounts), P(x.net), P(x.cash), P(x.ewallet), P(x.startCash), P(x.paidOut), P(x.expected), x.actual == null ? '' : P(x.actual), x.diff == null ? '' : P(x.diff), x.open ? 'open' : 'closed']); });
+    var z = r.total; out.push(['Total', '', '', '', '', '', z.orders, P(z.gross), P(z.discounts), P(z.net), P(z.cash), P(z.ewallet), '', P(z.paidOut), '', '', P(z.diff), '']); return csv(out);
+  }
   function itemsCsv(r) { var out = [['Item', 'Size', 'Quantity', 'Sales']]; r.rows.forEach(function (e) { out.push([e.name, 'All sizes', e.qty, P(e.cents)]); e.sizes.forEach(function (z) { if (e.sizes.length > 1 || z.opt) out.push([e.name, z.opt || 'Regular', z.qty, P(z.cents)]); }); }); out.push(['Total', '', r.totalQty, P(r.totalCents)]); return csv(out); }
   function taxCsv(t) {
     var out = [['Date', 'First receipt', 'Last receipt', 'Orders', 'Gross sales', 'Senior discount', 'PWD discount', 'Other discounts', 'Net sales', 'VAT-exempt sales', 'VATable sales', 'VAT', 'Deleted orders', 'Corrected orders']];
@@ -154,5 +176,5 @@
     out.push([]); out.push(['Summary', 'Sales without VAT', P(m.sales), 'Cost of goods', P(m.cogs), 'Margin', P(m.margin), m.pct + '%']); return csv(out);
   }
 
-  window.MBReports = { ordersIn: ordersIn, itemsSold: itemsSold, taxReport: taxReport, discountReport: discountReport, margin: margin, xread: xread, xReadSlip: xReadSlip, csv: csv, itemsCsv: itemsCsv, taxCsv: taxCsv, discountCsv: discountCsv, marginCsv: marginCsv, lineCents: lineCents, discountParts: discountParts };
+  window.MBReports = { shiftsReport: shiftsReport, shiftsCsv: shiftsCsv, ordersIn: ordersIn, itemsSold: itemsSold, taxReport: taxReport, discountReport: discountReport, margin: margin, xread: xread, xReadSlip: xReadSlip, csv: csv, itemsCsv: itemsCsv, taxCsv: taxCsv, discountCsv: discountCsv, marginCsv: marginCsv, lineCents: lineCents, discountParts: discountParts };
 })();

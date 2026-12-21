@@ -125,15 +125,15 @@
   /* { 'bar|Milk': { key, q (level), counted (has a count), countT, lastMove } } for every item on the lists plus every item that has any movement or sale use */
   function levels() {
     var st = {}, i;
-    function get(k) { return st[k] || (st[k] = { key: k, q: 0, counted: false, countT: 0, moved: false }); }
+    function get(k) { return st[k] || (st[k] = { key: k, q: 0, counted: false, countT: 0, moved: false, base: false }); }      // base: the item has a starting point (a count or stock in). Without one the level is not trusted, so no warning is made about it
     try { if (window.MBDailyInv && window.MBDailyInv.itemsBySheet) window.MBDailyInv.itemsBySheet().forEach(function (it) { get(it.key); }); } catch (e) {}
     all().forEach(function (e) {
       var s = get(e.item); s.moved = true;
-      if (e.k === 'count') { s.q = Number(e.q) || 0; s.counted = true; s.countT = e.t || 0; }
-      else if (e.k === 'in') s.q += Number(e.q) || 0;
+      if (e.k === 'count') { s.q = Number(e.q) || 0; s.counted = true; s.base = true; s.countT = e.t || 0; }
+      else if (e.k === 'in') { s.q += Number(e.q) || 0; s.base = true; }
       else if (e.k === 'waste') s.q -= Number(e.q) || 0;
       else if (e.k === 'adj') s.q += Number(e.q) || 0;
-      else if (e.k === 'transfer') { s.q -= Number(e.q) || 0; var d = get(e.to); d.moved = true; d.q += Number(e.q) || 0; }
+      else if (e.k === 'transfer') { s.q -= Number(e.q) || 0; var d = get(e.to); d.moved = true; d.base = true; d.q += Number(e.q) || 0; }
     });
     var sales = liveSales();
     for (i = 0; i < sales.length; i++) {
@@ -145,10 +145,11 @@
   }
   function lowItems(lv) {
     lv = lv || levels(); var out = [];
-    Object.keys(lv).forEach(function (k) { var m = minOf(k); if (m > 0 && (lv[k].counted || lv[k].moved || lv[k].used) && lv[k].q <= m) out.push({ key: k, q: lv[k].q, min: m, out: lv[k].q <= 0 }); });
+    Object.keys(lv).forEach(function (k) { var m = minOf(k); if (m > 0 && lv[k].base && lv[k].q <= m) out.push({ key: k, q: lv[k].q, min: m, out: lv[k].q <= 0 }); });
     return out.sort(function (a, b) { return a.q - b.q; });
   }
-  function negativeItems(lv) { lv = lv || levels(); return Object.keys(lv).filter(function (k) { return lv[k].q < 0; }).map(function (k) { return { key: k, q: lv[k].q }; }); }
+  // below zero only counts for items that have a starting point: an item nobody has counted or added yet always looks "negative" after the first sale, which is not a real warning
+  function negativeItems(lv) { lv = lv || levels(); return Object.keys(lv).filter(function (k) { return lv[k].base && lv[k].q < 0; }).map(function (k) { return { key: k, q: lv[k].q }; }); }
   // items an order has just pushed down to or below their low limit (for the one message in the POS after a sale)
   function crossings(sale) {
     if (!sale || !isObj(sale.inv)) return [];
