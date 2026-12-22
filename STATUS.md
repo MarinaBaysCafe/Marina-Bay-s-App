@@ -1,6 +1,6 @@
 Status: Marina Bay's Cafe app (test build)
 
-Checked on 2 December 2026, after Phase 4.
+Checked on 22 December 2026, after Phase 5 and the X-read screen fix.
 
 Goal for this work: security, accuracy, POS changes and data handling, designed as if for a cafe as big as Starbucks, using only what is available now (plain HTML and JavaScript, Firebase, no build step). The work is done in four phases and stops after each one.
 
@@ -16,7 +16,7 @@ Not built in Phase 4, on purpose. A daily close lock: closed shifts are already 
 
 The new POS screens (toolbar, edit order line, big Change box) were added from the POS update zip. The menu, business details, starting settings and inventory in that zip were not copied on purpose. The owner wants a clean slate and will enter those by hand.
 
-Each app folder has its own STATUS.md. The shared code and the tests have one too. All 24 test files pass.
+Each app folder has its own STATUS.md. The shared code and the tests have one too. All 47 test files pass.
 
 Open questions for the owner: one cafe or several branches, and the real owner and staff emails for firestore.rules.
 
@@ -161,3 +161,13 @@ Checked, no problem found: I ran every page at phone size in a real browser with
 Not changed yet (waiting for your answer): lids, roles, and the screen that looks broken.
 
 Test suite after these fixes: 45 test files, all pass.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): The app version is 1.5.0 and the cache is mbc-v70. New: an error log kept on each phone only (last 100 lines, never over 50 KB, shown in Settings with Copy, Download and Clear, never sent to the cloud and not in backups). New: .github/workflows/test.yml runs npm ci and npm test on every push. The session auto lock was checked and now has tests. Eight plain Word documents are in docs/launch: security plan with the Rules Playground checks, test day script, two week pilot checklist, daily reconcile steps, backup and restore drill, rollback plan, staff quick reference card and data migration plan.
+
+Not built in Phase 5, on purpose. Encrypted data on the phone: a short PIN would make weak encryption, and it needs a new data layer under every page first (see docs/launch/00-security-plan.docx). Remote device revoke beyond the rules: removing an email from firestore.rules already blocks that phone from the cloud at no read cost, and a phone cannot be wiped while it is offline. Two step verification: use Google 2-Step Verification on owner and manager accounts. No change to firestore.rules in this phase.
+
+Before you rely on it: the GitHub Actions file could not be run here. The Rules Playground checks were written but not run, so the rules are not tested until you do them. The launch documents were not tried in a real cafe. Daily cloud use is the same as before, about 310 writes and 940 reads for 300 orders on 3 phones, because Phase 5 adds no cloud reads or writes.
+
+Update on 22 December 2026 (X-read screen fix): version 1.5.1, cache mbc-v71. The X-read pop-up in the Shift app now has the same header, scrolling body and footer as the End shift pop-up, so the rows stay on the cream background and the list scrolls. Roles were reported fixed by the owner. Lids in the stock ledger are still waiting for the owner's decisions (cups and lids through the ledger, and the rule for the automatic lid). Not tried on a real phone.
+
+Update on 22 December 2026 (lid on the item): version 1.6.0, cache mbc-v72. The item form in the Menu editor now has one Lid used field (name, section, sizes, then lid). The item lid wins over a size lid and over the hot means black rule. Automatic keeps the old rule. Older menus and older size lids work as before and nothing is written until the menu is saved. Cloud use is the same (the menu syncs as before, with one new field per item). Counting cups and lids in the stock ledger is not built yet and still waits for your decision. Not tried on a real phone.

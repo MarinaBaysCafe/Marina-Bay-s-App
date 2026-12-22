@@ -170,7 +170,7 @@ test('the Menu editor goes category, section, item: a category has a kind and a 
   yes(/id="addGrp"/.test(h) && /data-gup=/.test(h) && /data-gdn=/.test(h) && /id="gKind"/.test(h) && /id="gKitchen"/.test(h), 'categories with a kind, a kitchen switch, move up and down');
   yes(/if \(\(c\.group \|\| ''\)\.toLowerCase\(\) === gOld\.toLowerCase\(\)\) c\.group = nu/.test(h) && /D\.renameGroupInfo\(gOld, nu\)/.test(h), 'renaming a category renames it on its sections and keeps its kind');
   yes(/id="addCat"/.test(h) && /id="addItem"/.test(h) && /data-quick=/.test(h), 'a blank menu starts with a category, then sections, then items');
-  yes(/class="lidsel o-lid"/.test(h) && /id="aDest"/.test(h), 'each drink size picks a lid, an add-on group picks bar or kitchen');
+  yes(/id="iLid"/.test(h) && !/class="lidsel o-lid"/.test(h) && /id="aDest"/.test(h), 'each drink item picks one lid, an add-on group picks bar or kitchen');
   var cl = read('shared/js/cloud.js'); yes(/if \(Array\.isArray\(o\.groups\) && o\.groups\.length\) m\.groups = S\(o\.groups\)/.test(cl) && /groups: jparse\(m\.groups\)/.test(cl) && /m\.ginfo = S\(o\.groupInfo\)/.test(cl) && /groupInfo: jparse\(m\.ginfo\)/.test(cl), 'the category list and what each is for sync with the menu');
 });
 test('a category kind decides drink and kitchen, not its name; old menus keep working', function () {
@@ -201,6 +201,24 @@ test('a size can name its own lid; without one the old rule stays', function () 
   var s = sellL(S, [line(0), line(1), line(2), line(3)]);
   eq(s.lines.map(function (l) { return l.lid; }), ['Black lids', 'Dome lids', null, 'Black lids']);
   eq(s.lines.map(function (l) { return l.cup; }), ['12oz double wall', '16oz dabba', '12oz double wall', '16oz dabba']);
+});
+
+test('an item can name its lid and then it wins; without one the size lid and the old rule stay', function () {
+  var m = JSON.parse(JSON.stringify(MENU));
+  m.items[0].options = [{ label: '12 oz hot', price: 90 }, { label: '16 oz iced', price: 110, lid: 'dome' }, { label: '16 oz iced', price: 120 }, { label: 'Regular', price: 50 }];
+  function lids(itemLid) {
+    if (itemLid === undefined) delete m.items[0].lid; else m.items[0].lid = itemLid;
+    var S = boot({ marinabays_menu_v1: m }); S.start(0, 'Ana');
+    function line(i) { return latte({ opt: m.items[0].options[i].label, price: m.items[0].options[i].price, optIdx: i, k: 'i1|' + i + '||' }); }
+    return sellL(S, [line(0), line(1), line(2), line(3)]).lines.map(function (l) { return l.lid; });
+  }
+  eq(lids(undefined), ['Black lids', 'Dome lids', 'Flat lids', null]);              // an older menu: nothing changes
+  eq(lids(''), ['Black lids', 'Dome lids', 'Flat lids', null]);                      // Automatic
+  eq(lids('flat'), ['Flat lids', 'Flat lids', 'Flat lids', null]);                   // the item wins over hot means black and over the size lid
+  eq(lids('dome'), ['Dome lids', 'Dome lids', 'Dome lids', null]);
+  eq(lids('black'), ['Black lids', 'Black lids', 'Black lids', null]);
+  eq(lids('none'), [null, null, null, null]);                                        // no lid at all, even where a size named one
+  eq(lids('constructor'), ['Black lids', 'Dome lids', 'Flat lids', null]);          // a damaged value is ignored, not trusted
 });
 
 /* ================= out of stock ================= */

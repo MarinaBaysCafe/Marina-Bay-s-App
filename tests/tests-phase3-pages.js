@@ -48,6 +48,7 @@ async function blobBytes(w) { return new Promise(function (r) { var f = new w.Fi
   dom = await K.open('apps/shift/', { seed: base(), wait: 1000 }); w = dom.window; d = w.document; $ = function (id) { return d.getElementById(id); };
   var before = JSON.stringify(js(w, 'marinabays_sales_v1')) + JSON.stringify(js(w, 'marinabays_shifts_v1'));
   ok(!!$('xBtn'), 'x-read: the button is on the open shift'); K.click(w, $('xBtn')); await sleep(100);
+  var shx = $('sheet'); ok(!!shx.querySelector('.sh-head [data-close]') && !!shx.querySelector('.sh-body .rrow') && !!shx.querySelector('.sh-foot #xPrint'), 'x-read: the sheet has a header with a close button, a scrolling body and a footer like End shift, so a long list stays inside the sheet');
   var sheet = $('sheet').textContent;
   ok(/X-read/.test(sheet) && /still open/.test(sheet) && /Expected cash now/.test(sheet) && /Spanish Latte/.test(sheet) && /Items sold/.test(sheet), 'x-read: a manager sees the sales, the cash drawer and the items sold');
   ok(before === JSON.stringify(js(w, 'marinabays_sales_v1')) + JSON.stringify(js(w, 'marinabays_shifts_v1')) && js(w, 'marinabays_shifts_v1').cur.no === 1, 'x-read: nothing changed and the shift is still open');
