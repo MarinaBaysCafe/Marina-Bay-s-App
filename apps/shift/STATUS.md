@@ -27,3 +27,7 @@ Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New
 Update on 13 December 2026 (hardening Phase 4, storage and sync strength): Shows the sync status chip (Online or Offline, how many are waiting). The page script waits for the orders to load before it starts (instant in the old storage).
 
 Update on 19 December 2026 (fixes after Phase 4): Ending a shift clears that shift's tickets from the kitchen board.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.
+
+Update on 22 December 2026 (X-read screen fix): The X-read sheet had no header, scrolling body or footer, so a long list ran out of the sheet and the rows lost their background. It now has the same header (with a close button), scrolling body and footer as the End shift sheet. The numbers and the blind view for cashiers are unchanged.

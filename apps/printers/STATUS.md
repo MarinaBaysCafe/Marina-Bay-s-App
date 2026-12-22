@@ -23,3 +23,5 @@ Update on 11 December 2026 (hardening Phase 1, sales can never be erased): The p
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New optional receipt lines: permit number, accreditation number, machine or serial number, date issued and other lines. They print under the TIN only when filled in.
 
 Update on 13 December 2026 (hardening Phase 4, storage and sync strength): The page script now waits for the orders to load before it starts (instant in the old storage). No other change.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

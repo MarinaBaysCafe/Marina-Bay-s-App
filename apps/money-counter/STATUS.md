@@ -13,3 +13,5 @@ The PIN lock is on this page. The PIN is checked on the phone only, and there ar
 Buttons and roles (3 December 2026): the three text links under the counter (expenses, end shift, calendar) are now one row of buttons. The shift one now says End shift (it no longer says print the shift report, because a cashier cannot see that report). The calendar button is hidden for cashiers.
 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only. The button to the calendar app is now called Day summary.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

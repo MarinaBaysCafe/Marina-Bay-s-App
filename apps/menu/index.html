@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="../../shared/js/errlog.js"></script>
 <script src="../../shared/js/security.js"></script>
 <script src="../../shared/js/roles.js" data-manager-only></script>
 <script src="../../shared/js/quota.js"></script>
@@ -155,6 +156,8 @@
       <div class="sub-note" id="optHelp"></div>
       <div id="optRows"></div>
       <div class="pad"><button class="small-btn" id="addOpt" type="button">+ Add size</button></div>
+      <div class="frow" id="iLidRow"><label for="iLid">Lid used</label><select class="field" id="iLid"><option value="">Automatic</option><option value="flat">Flat lid</option><option value="dome">Dome lid (round, frappe)</option><option value="black">Black lid (hot cups)</option><option value="none">No lid</option></select></div>
+      <div class="sub-note" id="iLidHelp"></div>
       <div class="sect sm">Add-ons for this item</div>
       <div class="addon-peek" id="addonPeek"></div>
       <label class="check"><input type="checkbox" id="iBest"> Best seller</label>
@@ -309,7 +312,7 @@
     $('gName').value = gEd.name; $('gName').disabled = !gNew && gOld === '';
     document.querySelectorAll('#gKind button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-k') === gEd.kind); });
     $('gKitchen').checked = !!gEd.kitchen;
-    $('gKitchenNote').textContent = gEd.kind === 'drink' ? 'Drinks use cups and lids, so each size can name its lid. Drinks are usually made at the bar, not the kitchen.' : gEd.kind === 'food' ? 'Food goes to the kitchen screen when this is on. The receipt and the order list keep it under its own heading.' : 'Pastries and other items. Turn the kitchen on only if the kitchen prepares them.';
+    $('gKitchenNote').textContent = gEd.kind === 'drink' ? 'Drinks use cups and lids, so each item can name its lid. Drinks are usually made at the bar, not the kitchen.' : gEd.kind === 'food' ? 'Food goes to the kitchen screen when this is on. The receipt and the order list keep it under its own heading.' : 'Pastries and other items. Turn the kitchen on only if the kitchen prepares them.';
     $('gSecWrap').hidden = gNew; $('delGroup').style.display = gNew || gOld === '' ? 'none' : '';
     $('saveGroup').style.display = !gNew && gOld === '' ? 'none' : '';
     $('gKind').style.display = !gNew && gOld === '' ? 'none' : '';
@@ -321,7 +324,7 @@
     if (gEd.kitchen === (was === 'food')) gEd.kitchen = gEd.kind === 'food';       // the kitchen switch follows the kind until you set it yourself
     gEd.name = $('gName').value; $('gKitchen').checked = !!gEd.kitchen;
     document.querySelectorAll('#gKind button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    $('gKitchenNote').textContent = gEd.kind === 'drink' ? 'Drinks use cups and lids, so each size can name its lid. Drinks are usually made at the bar, not the kitchen.' : gEd.kind === 'food' ? 'Food goes to the kitchen screen when this is on. The receipt and the order list keep it under its own heading.' : 'Pastries and other items. Turn the kitchen on only if the kitchen prepares them.';
+    $('gKitchenNote').textContent = gEd.kind === 'drink' ? 'Drinks use cups and lids, so each item can name its lid. Drinks are usually made at the bar, not the kitchen.' : gEd.kind === 'food' ? 'Food goes to the kitchen screen when this is on. The receipt and the order list keep it under its own heading.' : 'Pastries and other items. Turn the kitchen on only if the kitchen prepares them.';
   });
   $('gKitchen').onchange = function () { gEd.kitchen = this.checked; };
   $('saveGroup').onclick = function () {
@@ -488,24 +491,36 @@
       h += '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>';
     });
     $('iCat').innerHTML = h + (last !== null ? '</optgroup>' : ''); $('iCat').value = ed.cat;
+    $('iLid').value = ed.lid || '';
     $('iBest').checked = !!ed.best; $('iSold').checked = D.isOut(ed); $('iCheck').checked = !!ed.check; $('iNote').value = ed.note || '';
     $('delItem').style.display = isNew ? 'none' : '';
     paintOpts(); show('item');
   }
   function paintOpts() {
     var k = edKind(), drink = k === 'drink';
-    $('optHead').textContent = drink ? 'Sizes, prices and lids' : k === 'food' ? 'Types, flavors and prices' : 'Versions and prices';
-    $('optHelp').textContent = drink ? 'One row for each size. Write the oz, like 16 oz iced or 12 oz hot, so the cup is counted. Pick the lid for each size.' : k === 'food' ? 'One row for each type or flavor, for example Regular, Spicy or With rice. Each has its own price.' : 'One row for each version or size. Each has its own price.';
+    $('optHead').textContent = drink ? 'Sizes and prices' : k === 'food' ? 'Types, flavors and prices' : 'Versions and prices';
+    $('optHelp').textContent = drink ? 'One row for each size. Write the oz, like 16 oz iced or 12 oz hot, so the cup is counted. Pick the lid below.' : k === 'food' ? 'One row for each type or flavor, for example Regular, Spicy or With rice. Each has its own price.' : 'One row for each version or size. Each has its own price.';
     $('addOpt').textContent = drink ? '+ Add size' : '+ Add type or flavor';
     $('optRows').innerHTML = ed.options.map(function (o, i) {
-      return '<div class="vrow"><input autocomplete="off" class="field o-l" type="text" maxlength="40" placeholder="' + (drink ? '16 oz iced' : 'Name') + '" value="' + esc(o.label) + '" aria-label="Name">' +
+      return '<div class="vrow"' + (o.lid ? ' data-lid="' + esc(o.lid) + '"' : '') + '><input autocomplete="off" class="field o-l" type="text" maxlength="40" placeholder="' + (drink ? '16 oz iced' : 'Name') + '" value="' + esc(o.label) + '" aria-label="Name">' +
         '<input autocomplete="off" class="field n o-p num" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Price" value="' + esc(o.price) + '" aria-label="Price">' +
         '<button class="x" data-rm="' + i + '" aria-label="Remove" type="button">&times;</button>' +
-        (drink ? '<select class="lidsel o-lid" aria-label="Lid"><option value="">Lid: automatic</option><option value="flat"' + (o.lid === 'flat' ? ' selected' : '') + '>Flat lid</option><option value="dome"' + (o.lid === 'dome' ? ' selected' : '') + '>Dome lid</option><option value="black"' + (o.lid === 'black' ? ' selected' : '') + '>Black lid (hot)</option><option value="none"' + (o.lid === 'none' ? ' selected' : '') + '>No lid</option></select>' : '') +
         '</div><div class="vsep"></div>';
     }).join('');
+    $('iLidRow').hidden = !drink; paintLidHelp(drink);
     paintPeek();
   }
+  var LIDWORD = { flat: 'Flat lid', dome: 'Dome lid', black: 'Black lid', none: 'No lid' };
+  function paintLidHelp(drink) {
+    var el = $('iLidHelp'); if (!drink) { el.hidden = true; el.textContent = ''; return; }
+    var c = D.cat(ed.cat) || {}, v = $('iLid').value;
+    var sec = c.lid === 'none' ? 'no lid' : (c.lid === 'dome' || (c.lid === undefined && /blend|frappe/i.test((c.name || '') + ' ' + (c.note || '')))) ? 'dome lid' : 'flat lid';
+    var t = v ? 'Every size with an oz in its name uses this lid.' : 'Automatic: hot sizes get a black lid, other sizes follow the section (' + sec + ').';
+    var own = readOpts().filter(function (o) { return o.lid; }).map(function (o) { return (o.label || 'a size') + ' (' + (LIDWORD[o.lid] || o.lid) + ')'; });
+    if (own.length) t += ' Sizes with their own lid from before: ' + own.join(', ') + (v ? '. They are not used while a lid is picked above.' : '. They are still used.');
+    el.hidden = false; el.textContent = t;
+  }
+  $('iLid').onchange = function () { paintLidHelp(edKind() === 'drink'); };
   function paintPeek() {
     var gs = D.addonsFor(ed.cat).filter(function (g) { return g.items && g.items.length; });
     $('addonPeek').innerHTML = gs.length ? gs.map(function (g) { return '<b>' + esc(g.name) + '</b>: ' + esc(g.items.map(function (a) { return a.name; }).join(', ')); }).join('<br>') + '<br>Set these on the Add-ons tab.' : 'No add-ons are offered on this section yet. Add them on the Add-ons tab.';
@@ -513,8 +528,9 @@
   function readOpts() {
     var out = [];
     $('optRows').querySelectorAll('.vrow').forEach(function (r) {
-      var lid = r.querySelector('.o-lid'), o = { label: r.querySelector('.o-l').value.trim(), price: r.querySelector('.o-p').value };
-      if (lid && lid.value) o.lid = lid.value; out.push(o);
+      var keep = r.getAttribute('data-lid'), o = { label: r.querySelector('.o-l').value.trim(), price: r.querySelector('.o-p').value };
+      if (keep) o.lid = keep;                  // a lid saved on a size before the item had its own lid is kept as it is
+      out.push(o);
     });
     return out;
   }
@@ -541,6 +557,7 @@
     }
     if (!clean.length) { D.toast('Add at least one price'); return; }
     ed.name = name; ed.desc = $('iDesc').value.trim(); ed.cat = $('iCat').value; ed.options = clean;
+    var lv = $('iLid').value; if (!$('iLidRow').hidden && lv) ed.lid = lv; else delete ed.lid;
     var wasOut = D.isOut(D.item(ed.id) || { id: ed.id });
     ed.best = $('iBest').checked; ed.soldOut = $('iSold').checked; ed.check = $('iCheck').checked; ed.note = $('iNote').value.trim();
     var idx = -1; M.items.forEach(function (x, n) { if (x.id === ed.id) idx = n; });
@@ -659,7 +676,7 @@
     var lines = ['Category,Section,Item,Description,Size,Price,Lid,Best seller,Out of stock,Notes'];
     M.items.forEach(function (it) {
       var c = D.cat(it.cat);
-      it.options.forEach(function (o) { lines.push([q(c ? c.group : ''), q(c ? c.name : ''), q(it.name), q(it.desc), q(o.label), o.price, q(o.lid || ''), it.best ? 'yes' : '', D.isOut(it) ? 'yes' : '', q(it.note)].join(',')); });
+      it.options.forEach(function (o) { lines.push([q(c ? c.group : ''), q(c ? c.name : ''), q(it.name), q(it.desc), q(o.label), o.price, q(o.lid || it.lid || ''), it.best ? 'yes' : '', D.isOut(it) ? 'yes' : '', q(it.note)].join(',')); });
     });
     D.download('marina-bays-menu.csv', lines.join('\n'), 'text/csv'); D.toast('CSV saved');
   };

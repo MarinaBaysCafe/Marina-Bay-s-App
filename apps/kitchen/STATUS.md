@@ -14,3 +14,5 @@ Before you rely on it:
 - On the tablet and on the HDMI monitor in landscape: the three tickets fit, the text is readable from a distance, the screen does not sleep.
 - Check a correction (UPDATED) and a mark corrected (VOID) show up on the tablet.
 - Open issues: the kitchen food rule is "not a drink group" (Pastries, Rice go to the kitchen); a ticket changed on two phones at the same time keeps the last save; the monitor is only mirrored from the tablet, not a separate device.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

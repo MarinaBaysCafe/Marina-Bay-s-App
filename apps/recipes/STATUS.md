@@ -15,3 +15,5 @@ Roles (3 December 2026): this page is now for the owner and managers. A cashier 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home and Menu.
 
 Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale): Each ingredient has a stock item pick (the Bar, Kitchen and Stockroom items) and a Uses number in the unit you count. An ingredient with no stock item only counts toward cost. The page warns when a stock item is picked with no Uses number.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

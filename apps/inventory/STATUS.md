@@ -13,3 +13,5 @@ Moving its big day-by-day data out of localStorage is part of Phase 2b.
 Roles (3 December 2026): this page stays open to cashiers. It loads roles.js so a cashier phone stays limited everywhere. The top link back to All apps is a button (it already was).
 
 Look (3 December 2026): the header says Marina Bay's Cafe with Inventory and the sheet name under it, and the button is Home (was All apps), like the other pages. The small actions inside a sentence (Open Setup, Use amount, and so on) are bordered buttons, not underlined text. The bottom bar marks the open tab with the same top line as the other pages. Group titles are small capitals.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

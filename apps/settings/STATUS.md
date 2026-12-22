@@ -27,3 +27,5 @@ Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New Policies card with the privacy notice, terms and refund policy (drafts to start, not legal advice).
 
 Update on 13 December 2026 (hardening Phase 4, storage and sync strength): The activity log shows 50 lines at a time.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): New Error log card: shows the last lines of the error log kept on this phone, with Copy, Download and Clear. The lines never leave the phone and are not in backups. Settings still opens with no script errors.

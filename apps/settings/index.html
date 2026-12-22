@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="../../shared/js/errlog.js"></script>
 <script src="../../shared/js/security.js"></script>
 <script src="../../shared/js/roles.js" data-manager-only></script>
 <script src="../../shared/js/quota.js"></script>
@@ -95,6 +96,13 @@
     <div class="note" id="polMsg" role="status"></div>
   </section>
   <section class="set-card">
+    <h3>Error log</h3>
+    <div class="note" id="elInfo">Errors on this phone only.</div>
+    <div id="elList" class="note" style="max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word"></div>
+    <div class="row"><button class="add" id="elCopy" type="button">Copy</button><button class="add" id="elDown" type="button">Download</button><button class="rm" id="elClear" type="button">Clear</button></div>
+    <div class="note" id="elMsg" role="status"></div>
+  </section>
+  <section class="set-card">
     <h3>About this app</h3>
     <div class="note" id="aboutVer">Version</div>
   </section>
@@ -180,6 +188,25 @@
   function baText(o) { if (o == null) return '-'; if (typeof o !== 'object') return String(o); return Object.keys(o).map(function (k) { return k + ' ' + o[k]; }).join(', ') || '-'; }
   paint(); paintAudit();
 })();
+  (function () {
+    var L = window.MBErrLog, info = document.getElementById('elInfo'), list = document.getElementById('elList'), msg = document.getElementById('elMsg');
+    if (!L || !info) return;
+    function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+    function draw() {
+      var a = L.list();
+      info.textContent = a.length ? a.length + (a.length === 1 ? ' line' : ' lines') + ' saved on this phone, newest first. Nothing here is sent anywhere or put in a backup. Send it to the person who looks after the app if something went wrong.' : 'No errors saved on this phone. This log stays on this phone and is never sent anywhere.';
+      list.innerHTML = a.slice(0, 20).map(function (r) { return esc(L.when(r.t) + (r.n > 1 ? ' (x' + r.n + ')' : '') + '  ' + r.msg + (r.where ? '  at ' + r.where : '') + (r.page ? '  page ' + r.page : '')); }).join('<br>');
+    }
+    document.getElementById('elCopy').onclick = function () {
+      var t = L.text();
+      try { navigator.clipboard.writeText(t).then(function () { msg.textContent = 'Copied.'; }, function () { msg.textContent = 'Could not copy. Use Download.'; }); } catch (e) { msg.textContent = 'Could not copy. Use Download.'; }
+    };
+    document.getElementById('elDown').onclick = function () {
+      try { var b = new Blob([L.text()], { type: 'text/plain' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'marinabays-error-log.txt'; document.body.appendChild(a); a.click(); a.remove(); msg.textContent = 'Downloaded.'; } catch (e) { msg.textContent = 'Could not download.'; }
+    };
+    document.getElementById('elClear').onclick = function () { if (!L.count()) { msg.textContent = 'Nothing to clear.'; return; } if (!confirm('Clear the error log on this phone?')) return; L.clear(); msg.textContent = 'Cleared.'; draw(); };
+    draw();
+  })();
   (function () { var el = document.getElementById('aboutVer'); if (el && window.MBVersion) el.textContent = 'Version ' + MBVersion.label + '. If a phone shows a different number than the others, it is running an older copy: close the app and open it again.'; })();
   (function () {
     var w = document.getElementById('whyWaste'), a = document.getElementById('whyAdj'), b = document.getElementById('whySave');

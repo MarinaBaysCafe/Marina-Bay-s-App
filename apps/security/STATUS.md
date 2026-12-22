@@ -15,3 +15,5 @@ Roles (3 December 2026): this page is now for the owner and managers. A cashier 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only.
 
 POS update (7 December 2026): the texts say delete, correction and manual discount ask for the Manager PIN (refund is gone).
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

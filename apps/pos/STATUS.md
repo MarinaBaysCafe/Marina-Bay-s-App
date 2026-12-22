@@ -58,3 +58,5 @@ Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): A p
 Update on 13 December 2026 (hardening Phase 4, storage and sync strength): Shows the sync status chip (Online or Offline, how many are waiting). The page script waits for the orders to load before it starts (instant in the old storage).
 
 Update on 19 December 2026 (fixes after Phase 4): A good print no longer goes to the print queue. The queue never prints by itself.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

@@ -31,3 +31,5 @@ Update on 10 December 2026 (hardening Phase 0, safety net): New line Writes coun
 Update on 11 December 2026 (hardening Phase 2, inventory that follows every sale): The list of synced lists has a new one, Stock movements. It needs the new firestore.rules (see the main STATUS.md).
 
 Update on 13 December 2026 (hardening Phase 3, reports, receipts and legal): New Phone clock line: OK, or how many minutes off the phone is. It uses server times the cloud already sends and adds no reads.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.

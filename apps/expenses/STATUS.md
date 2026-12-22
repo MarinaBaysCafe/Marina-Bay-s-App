@@ -13,3 +13,5 @@ The PIN lock is on this page. The PIN is checked on the phone only, and there ar
 Buttons and roles (3 December 2026): See this day in the calendar and Open counter are now buttons. The calendar button is hidden for cashiers. Cashiers can still record expenses.
 
 Look (3 December 2026): same header and headings as every page (shared/css/ui.css). Header buttons are Home only. The button to the calendar app is now called Day summary.
+
+Update on 22 December 2026 (hardening Phase 5, security and launch readiness): This page now loads shared/js/errlog.js, which keeps a small error log on this phone. Nothing else on this page changed.
