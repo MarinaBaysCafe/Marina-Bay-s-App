@@ -7,7 +7,7 @@
   var PREFIX = 'marinabays_', META = 'marinabays_backup_v1', UNDO = 'marinabays_restore_undo_v1';
   var SKIP = { 'marinabays_security_v1': 1, 'marinabays_sync_v1': 1, 'marinabays_sync_v2': 1, 'marinabays_cloud_on': 1, 'marinabays_gone_v1': 1,
                'marinabays_config_v1_backup': 1 };
-  SKIP[META] = 1; SKIP[UNDO] = 1; SKIP['marinabays_cloud_writes'] = 1; SKIP['marinabays_cloud_reads'] = 1; SKIP['marinabays_cloud_pause'] = 1; SKIP['marinabays_testmode_v1'] = 1; SKIP['marinabays_stockdev_v1'] = 1; SKIP['marinabays_clock_v1'] = 1; SKIP['marinabays_orderstore_v1'] = 1; SKIP['marinabays_wal_v1'] = 1; SKIP['marinabays_printq_v1'] = 1;
+  SKIP[META] = 1; SKIP[UNDO] = 1; SKIP['marinabays_cloud_writes'] = 1; SKIP['marinabays_cloud_reads'] = 1; SKIP['marinabays_cloud_pause'] = 1; SKIP['marinabays_testmode_v1'] = 1; SKIP['marinabays_stockdev_v1'] = 1; SKIP['marinabays_clock_v1'] = 1; SKIP['marinabays_orderstore_v1'] = 1; SKIP['marinabays_wal_v1'] = 1; SKIP['marinabays_printq_v1'] = 1; SKIP['marinabays_errlog_v1'] = 1;
   var PLAIN = { 'marinabays_lastpay_v1': 1, 'marinabays_posname_v1': 1, 'marinabays_lastuser_v1': 1, 'marinabays_cust_v1': 1, 'marinabays_ordertype_v1': 1 };   // saved as plain text, not json
   // backups made before this file existed (version 1) used short names
   var LEGACY = { menu: 'marinabays_menu_v1', inventory: 'marinabays_inventory_v1', recipes: 'marinabays_recipes_v1', counter: 'marinabays_money_v1', expenses: 'marinabays_expenses_v1',

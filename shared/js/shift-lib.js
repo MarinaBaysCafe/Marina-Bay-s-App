@@ -282,9 +282,12 @@
     return m[1] + 'oz ' + (/hot/i.test(label) ? 'double wall' : 'dabba');
   }
   var LIDS = { flat: 'Flat lids', dome: 'Dome lids', black: 'Black lids' };
-  // a size can name its own lid (flat, dome, black or none); without one the section and the size name decide, as before
+  // the item can name its lid (flat, dome, black or none) and then it wins. Without one, a size can name its own lid (older menus),
+  // and without that the section and the size name decide, as before
   function lidFor(cat, itemId, optIdx, label) {
     var it = itemId ? D.item(itemId) : null, o = it && it.options && optIdx != null ? it.options[optIdx] : null;
+    if (it && it.lid === 'none') return null;
+    if (it && it.lid && Object.prototype.hasOwnProperty.call(LIDS, it.lid) && cupName(label)) return LIDS[it.lid];
     if (o && o.lid === 'none') return null;
     if (o && LIDS[o.lid] && cupName(label)) return LIDS[o.lid];
     return lidName(cat, label);
