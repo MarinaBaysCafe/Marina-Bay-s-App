@@ -963,7 +963,7 @@ MBShift.ready(function () {
       '<button class="icon-btn" data-close aria-label="Close">&times;</button></div><div class="sh-body">';
     h += list.map(function (s) {
       var row = '<button class="prow" data-oid="' + esc(s.id) + '"><div class="what"><b>' + esc(saleLabel(s)) + ' · ' + esc(S.fmtTime(s.t)) +
-        (s.cor ? '<span class="badge warn">Corrected</span>' : '') + '</b><span class="s">' + esc(S.typeText(s.type)) + ' · ' + esc(linesText(s)) + '</span></div><div class="r num">' + D.pesoShort(s.net) + '</div></button>';
+        (s.cor ? '<span class="badge warn">' + (s.rfd ? 'Refunded' : 'Corrected') + '</span>' : '') + '</b><span class="s">' + esc(S.typeText(s.type)) + ' · ' + esc(linesText(s)) + '</span></div><div class="r num">' + D.pesoShort(s.net) + '</div></button>';
       // orders of the open shift can be swiped to delete (PIN needed); older ones can only be looked at and reprinted
       return S.current() && s.shift === S.current().no ? '<div class="swrow"><button class="sw-del" data-odel="' + esc(s.id) + '" tabindex="-1" aria-hidden="true">Delete</button><div class="sw-in">' + row + '</div></div>' : row;
     }).join('') || '<div class="empty">No orders on this day.</div>';
@@ -988,7 +988,7 @@ MBShift.ready(function () {
     var s = saleById(id); if (!s) { renderHist(); return; }
     mode = 'ord'; hId = id;
     var h = '<div class="sh-head"><button class="icon-btn" data-hback aria-label="Back">&#8249;</button><div class="t"><b>' + esc(saleLabel(s)) + '</b><span>' + esc(S.fmtDT(s.t)) + ' · ' + esc(S.typeText(s.type)) +
-      (s.cor ? ' · Corrected' : '') + '</span></div><button class="icon-btn" data-close aria-label="Close">&times;</button></div><div class="sh-body">';
+      (s.cor ? ' · ' + (s.rfd ? 'Refunded' : 'Corrected') : '') + '</span></div><button class="icon-btn" data-close aria-label="Close">&times;</button></div><div class="sh-body">';
     var lineAt = function (l) {
       var unit = l.price; (l.addons || []).forEach(function (a) { unit += a.p; });
       var meta = []; if (l.opt) meta.push(l.opt); (l.sel || []).forEach(function (x) { if (x.v) meta.push(x.v); }); (l.addons || []).forEach(function (a) { meta.push('+ ' + a.n); });
@@ -1002,11 +1002,11 @@ MBShift.ready(function () {
     if (s.disc) h += '<div class="line"><div class="l1"><span>Discount</span><span class="num">-' + D.pesoShort(s.disc) + '</span></div></div>';
     h += '<div class="totalrow"><span>Total</span><span class="num">' + money(s.net) + '</span></div>' +
       '<div class="help2">' + payText(s) + (s.emp ? ' · ' + esc(s.emp) : '') + (s.fix ? ' · Correction of an earlier order' : '') + '</div>' +
-      (s.cor ? '<div class="help2">Marked Corrected' + (s.corT ? ' on ' + esc(S.fmtDT(s.corT)) : '') + '. It is not counted in sales. No money was returned.</div>' : '') +
+      (s.cor ? '<div class="help2">Marked ' + (s.rfd ? 'Refunded' : 'Corrected') + (s.corT ? ' on ' + esc(S.fmtDT(s.corT)) : '') + '. It is not counted in sales. ' + (s.rfd ? 'The money was returned.' : 'No money was returned.') + '</div>' : '') +
       (s.bp || s.tb || s.own || s.cust ? '<div class="help2">' + [s.bp ? 'Beeper ' + esc(s.bp) : '', s.tb ? 'Table ' + esc(s.tb) : '', s.cust ? 'Customer: ' + esc(s.cust) : '', s.own ? "Owner's order" : ''].filter(Boolean).join(' · ') + '</div>' : '') + '</div>';
     var inOpen = !!(S.current() && s.shift === S.current().no);
     if (!s.cor && !inOpen) h = h.replace(/<\/div>$/, '') + '<div class="help2">This order is from a closed shift, so it cannot be corrected here.</div></div>';
-    h += '<div class="sh-foot">' + (!s.cor && inOpen ? '<button class="text-btn danger" id="ordCor">Mark corrected</button><button class="secondary" id="ordFix">Correct order</button>' : '') +
+    h += '<div class="sh-foot">' + (!s.cor && S.current() ? '<button class="text-btn danger" id="ordRef">Refund</button>' : '') + (!s.cor && inOpen ? '<button class="text-btn danger" id="ordCor">Mark corrected</button><button class="secondary" id="ordFix">Correct order</button>' : '') +
       (inOpen ? '<button class="text-btn danger" id="ordDel">Delete</button>' : '') +
       '<button class="primary" id="ordPrint">Print receipt</button></div>';
     $('sheet').innerHTML = h;
@@ -1034,7 +1034,9 @@ MBShift.ready(function () {
     b = t.closest('button[data-oid]'); if (b) { renderOrd(b.getAttribute('data-oid')); return; }
     if (t.closest('[data-hback]')) { renderHist(); return; }
     var s = hId ? saleById(hId) : null; if (!s) return;
-    if (t.id === 'ordCor') {
+    if (t.id === 'ordRef') {
+      if (await S.refund(s.id)) { paintOrdBtn(); renderOrd(s.id); D.toast('Order refunded'); }
+    } else if (t.id === 'ordCor') {
       var rp = await S.correctPrompt({ title: 'Mark ' + saleLabel(s) + ' corrected', detail: money(s.net) + ' will be left out of the sales totals and the drawer. No money is returned. If the order was wrong, record the right one again.' });
       if (rp.ok) {
         var g1 = await MBGuard.ask({ title: 'Mark ' + saleLabel(s) + ' corrected', detail: money(s.net) + ' will be left out of the sales totals.' });

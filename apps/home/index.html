@@ -9,7 +9,7 @@
 <script src="../../shared/js/roles.js"></script>
 <script src="../../shared/js/quota.js"></script>
 <script src="../../shared/js/firebase-config.js"></script>
-<script src="../../shared/js/cloud.js" data-uses="sales,shifts,expenses,counter,stockmv"></script>
+<script src="../../shared/js/cloud.js" data-live data-uses="sales,shifts,expenses,counter,stockmv"></script>
 <meta name="robots" content="noindex, nofollow">
 <meta name="author" content="Marina Bay's Cafe">
 <meta name="copyright" content="Copyright 2026 Marina Bay's Cafe. All rights reserved.">
@@ -23,6 +23,8 @@
   .lock { margin-left: auto; border: 1.5px solid var(--teal); background: #fff; color: var(--teal); border-radius: 6px; font: inherit; font-weight: 650; font-size: 14px; padding: 7px 14px; cursor: pointer; }
   .today { padding: 16px 16px 4px; }
   .date { font-size: 13px; color: var(--muted); }
+  .topbtns { margin-left: auto; display: flex; gap: 8px; }
+  .topbtns .lock { margin: 0; }
   .shiftcard { margin-top: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .shiftcard.open { background: #eef3f5; border-color: #cfdde4; }
   .shiftcard b { display: flex; align-items: center; gap: 8px; font-size: 16px; }
@@ -66,7 +68,7 @@
   <div class="top">
     <img src="../../shared/icons/logo-64.png" alt="">
     <div><b>Marina Bay's Cafe</b><span class="sub">Calm in every cup</span><span class="syncchip" id="syncChip" hidden></span></div>
-    <button class="lock" id="lockBtn" hidden>Lock</button>
+    <span class="topbtns"><button class="lock" id="loginBtn" hidden>Log in</button><button class="lock" id="lockBtn" hidden>Lock</button></span>
   </div>
 
   <main id="main">
@@ -160,6 +162,16 @@ MBShift.ready(function () {
   var bk = window.MBBackup && !LIM ? MBBackup.reminder(7) : null;
   if (bk) { $('bkBar').hidden = false; $('bkBar').innerHTML = '<span>' + esc(bk) + ' Save one so a lost or broken phone does not lose your sales.</span><a href="../data/">Back up</a>'; }
   if (window.MBStatus) MBStatus.mount($('syncChip'));
+  (function () {
+    var C = window.MBCloud, b = $('loginBtn');
+    if (!C || !C.configured) return;
+    function paintLogin() { b.hidden = false; b.textContent = C.status().user ? 'Account' : 'Log in'; }
+    C.onStatus(paintLogin); C.start().then(paintLogin);
+    b.onclick = async function () {
+      if (C.status().user) { location.href = '../sync/'; return; }
+      try { await C.signInGoogle(); } catch (e) { location.href = '../sync/'; }
+    };
+  })();
   var nProb = window.MBProblems && !LIM ? MBProblems.count() : 0;
   if (nProb) { $('probBar').hidden = false; $('probBar').innerHTML = '<span>' + nProb + (nProb === 1 ? ' saved record is' : ' saved records are') + ' broken and left out of the totals. Nothing was deleted.</span><a href="../data/">See them</a>'; }
   try {

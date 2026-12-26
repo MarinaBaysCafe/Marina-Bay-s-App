@@ -53,11 +53,11 @@
       <div><label for="fShift">Shift</label><select id="fShift"></select></div>
     </div>
   </div>
-  <div class="chips" id="chips">
+  <div class="chips" id="chips" data-mgr>
     <button class="chip on" data-r="today">Today</button><button class="chip" data-r="7">7 days</button><button class="chip" data-r="30">30 days</button><button class="chip" data-r="all">All time</button><button class="chip" data-r="custom">Pick dates</button>
   </div>
   <div class="filters" id="dates" style="display:none"><div class="fgrid"><div><label for="fFrom">From</label><input type="date" id="fFrom"></div><div><label for="fTo">To</label><input type="date" id="fTo"></div></div></div>
-  <div class="sumrow"><span id="sum"></span><button class="text-btn" id="csv" style="min-height:44px">Export CSV</button></div>
+  <div class="sumrow"><span id="sum"></span><button class="text-btn" id="csv" data-mgr style="min-height:44px">Export CSV</button></div>
   <main id="list"></main>
   <div class="shade" id="shade"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 </div>
@@ -79,6 +79,8 @@
 <script>
 MBShift.ready(function () {
   var S = window.MBShift, D = window.MBData, esc = D.esc, N = D.peso, $ = function (id) { return document.getElementById(id); };
+  var LIM = !!(window.MBRole && MBRole.limited());   // cashier phone: today only, no total, no export
+  if (window.MBRole) MBRole.onChange(function () { location.reload(); });
   var today = S.phDate(Date.now());
   var st = { q: '', range: 'today', from: '', to: '', status: 'all', type: 'all', disc: 'all', shift: 'all', limit: 50 };
   var hayC = {}, dayC = {}, openId = null;
@@ -123,13 +125,13 @@ MBShift.ready(function () {
   function rowHtml(s) {
     var multi = st.range !== 'today';
     return '<button class="prow" data-id="' + esc(s.id) + '"><div class="what"><b>' + esc(label(s)) + ' · ' + esc(multi ? S.fmtDT(s.t) : S.fmtTime(s.t)) +
-      (s.cor ? '<span class="badge warn">Corrected</span>' : '') + (s.disc > 0 ? '<span class="badge best">Discount</span>' : '') + '</b><span class="s">' + esc(S.typeText(s.type)) + ' · ' + esc(itemsText(s)) +
+      (s.cor ? '<span class="badge warn">' + (s.rfd ? 'Refunded' : 'Corrected') + '</span>' : '') + (s.disc > 0 ? '<span class="badge best">Discount</span>' : '') + '</b><span class="s">' + esc(S.typeText(s.type)) + ' · ' + esc(itemsText(s)) +
       '</span></div><div class="r num">' + N(s.net) + '</div><i>&#8250;</i></button>';
   }
   function paint() {
     var list = filtered(), net = 0, paid = 0, refd = 0;
     list.forEach(function (s) { if (s.cor) refd++; else { net += s.net; paid++; } });
-    $('sum').innerHTML = '<b>' + list.length + '</b> receipt' + (list.length === 1 ? '' : 's') + ' · <b class="num">' + N(S.r2(net)) + '</b>' + (refd ? ' · ' + refd + ' corrected (not counted)' : '');
+    $('sum').innerHTML = '<b>' + list.length + '</b> receipt' + (list.length === 1 ? '' : 's') + (LIM ? '' : ' · <b class="num">' + N(S.r2(net)) + '</b>') + (refd ? ' · ' + refd + ' corrected (not counted)' : '');
     var h = list.slice(0, st.limit).map(rowHtml).join('') || '<div class="empty">No receipts match.</div>';
     if (list.length > st.limit) h += '<button class="prow" id="more"><div class="what"><b>Show more</b><span class="s">' + (list.length - st.limit) + ' more</span></div><i>&#8250;</i></button>';
     $('list').innerHTML = h; $('subTitle').textContent = S.sales().length + ' saved on this phone';
@@ -148,7 +150,7 @@ MBShift.ready(function () {
   function audit(s) { var lb = label(s); return window.MBGuard.list(500).filter(function (e) { return String(e.d || '').indexOf(lb) >= 0; }).sort(function (a, b) { return a.t - b.t; }); }
   function openSheet(id) {
     var s = saleById(id); if (!s) return; openId = id;
-    var h = '<div class="sh-head"><div class="t"><b>' + esc(label(s)) + '</b><span>' + esc(S.fmtDT(s.t)) + ' · ' + esc(S.typeText(s.type)) + (s.cor ? ' · Corrected' : '') + '</span></div><button class="icon-btn" data-close aria-label="Close">&times;</button></div><div class="sh-body">';
+    var h = '<div class="sh-head"><div class="t"><b>' + esc(label(s)) + '</b><span>' + esc(S.fmtDT(s.t)) + ' · ' + esc(S.typeText(s.type)) + (s.cor ? ' · ' + (s.rfd ? 'Refunded' : 'Corrected') : '') + '</span></div><button class="icon-btn" data-close aria-label="Close">&times;</button></div><div class="sh-body">';
     (s.lines || []).forEach(function (l) {
       var unit = Number(l.price) || 0; (l.addons || []).forEach(function (a) { unit += Number(a.p) || 0; });
       var meta = []; if (l.opt) meta.push(l.opt); (l.addons || []).forEach(function (a) { meta.push('+ ' + a.n); });
@@ -165,13 +167,14 @@ MBShift.ready(function () {
     if (s.fix) { var old = saleById(s.fix); tr.push('Correction of ' + (old ? label(old) : 'an earlier order')); }
     var logs = audit(s), hadRef = false, prints = 0;
     logs.forEach(function (e) { if (e.a === 'Reprint') { prints++; return; } if (/correct/i.test(e.a)) hadRef = true; tr.push(S.fmtDT(e.t) + ' · ' + e.a + (e.by ? ' · ' + e.by : '') + (e.why ? ' · ' + e.why : '')); });
-    if (s.cor && !hadRef) tr.push('Corrected' + (s.corT ? ' ' + S.fmtDT(s.corT) : '') + ' · not counted in sales, no money returned');
+    if (s.cor && !hadRef) tr.push((s.rfd ? 'Refunded' : 'Corrected') + (s.corT ? ' ' + S.fmtDT(s.corT) : '') + (s.rfd ? ' · money returned' : ' · not counted in sales, no money returned'));
     if (rep) tr.push('Corrected by ' + label(rep));
     if (s.removed && s.removed.length) tr.push('Taken out before payment: ' + s.removed.map(function (r) { return r.qty + ' x ' + r.name; }).join(', '));
     tr.push(prints ? 'Reprinted ' + prints + (prints === 1 ? ' time' : ' times') : 'Not reprinted');
     h += '<div class="trail">' + tr.map(function (t) { return '<div>' + esc(t) + '</div>'; }).join('') + '</div>';
     h += '<button class="prow" data-act="img"><div class="what"><b>Share as image</b></div><i>&#8250;</i></button><button class="prow" data-act="text"><div class="what"><b>Share as text</b></div><i>&#8250;</i></button>' +
       '<button class="prow" data-act="mail"><div class="what"><b>Email</b></div><i>&#8250;</i></button>' +
+      (!s.cor && S.current() ? '<button class="prow" data-act="refund"><div class="what"><b class="bad">Refund</b><span class="s">Give the money back. Needs the Manager PIN.</span></div><i>&#8250;</i></button>' : '') +
       (s.cor ? '' : (S.current() && s.shift === S.current().no
         ? '<button class="prow" data-act="fix"><div class="what"><b>Correct and re-record</b><span class="s">Open it again to change the items or the payment method. No money is returned.</span></div><i>&#8250;</i></button><button class="prow" data-act="corrected"><div class="what"><b class="bad">Mark corrected</b><span class="s">Leave it out of the sales totals</span></div><i>&#8250;</i></button>'
         : '<div class="help2" style="padding:10px 16px">Only orders of the open shift can be corrected. This one is from a closed shift or there is no shift open.</div>'));
@@ -206,6 +209,8 @@ MBShift.ready(function () {
       var blob = await toImage(receiptText(s)), f = new File([blob], fileName(s) + '.png', { type: 'image/png' });
       try { if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'Receipt ' + lb }); else { saveBlob(f.name, blob); D.toast('Image saved'); } }
       catch (e) { if (e && e.name !== 'AbortError') D.toast('Could not share'); }
+    } else if (a === 'refund') {
+      if (await S.refund(s.id)) { delete hayC[s.id]; paint(); openSheet(s.id); D.toast('Order refunded'); }
     } else if (a === 'corrected') {
       if (!S.current() || s.shift !== S.current().no) { D.toast('Only orders of the open shift can be corrected'); return; }
       var rp = await S.correctPrompt({ title: 'Mark ' + lb + ' corrected', detail: N(s.net) + ' will be left out of the sales totals and the drawer. No money is returned. If the order was wrong, record the right one again.' });
@@ -232,7 +237,7 @@ MBShift.ready(function () {
   function q(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
   $('csv').onclick = function () {
     var rows = ['Date,Time,Shift,Receipt,Order,Items,Gross,Discount,Net,Payment,Dining,Employee,Status'];
-    filtered().forEach(function (s) { rows.push([dayOf(s), q(S.fmtTime(s.t)), s.shift == null ? '' : s.shift, q(label(s)), s.n, q(itemsText(s)), s.gross, s.disc || 0, s.net, q(payNames(s)), q(S.typeText(s.type)), q(s.emp || ''), s.cor ? 'Corrected' : 'Paid'].join(',')); });
+    filtered().forEach(function (s) { rows.push([dayOf(s), q(S.fmtTime(s.t)), s.shift == null ? '' : s.shift, q(label(s)), s.n, q(itemsText(s)), s.gross, s.disc || 0, s.net, q(payNames(s)), q(S.typeText(s.type)), q(s.emp || ''), s.cor ? (s.rfd ? 'Refunded' : 'Corrected') : 'Paid'].join(',')); });
     D.download('marina-bays-receipts.csv', rows.join('\n'), 'text/csv'); D.toast('CSV saved (' + (rows.length - 1) + ' receipts)');
   };
   var qt; $('q').addEventListener('input', function () { clearTimeout(qt); qt = setTimeout(function () { st.q = $('q').value; st.limit = 50; paint(); }, 150); });
