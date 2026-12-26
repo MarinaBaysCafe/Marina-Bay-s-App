@@ -382,12 +382,54 @@
     return out;
   }
   // how many records wait to upload, per list. Pass a list of names to look at only those (the full check reads every list)
-  function pendingCounts(only) { var o = {}; (Array.isArray(only) ? only.filter(function (n) { return NAMES.indexOf(n) > -1; }) : NAMES).forEach(function (n) { o[n] = dm(n).init ? diff(n).length : 0; }); return o; }
+  function pendingCounts(only) { var o = {}; (Array.isArray(only) ? only.filter(function (n) { return NAMES.indexOf(n) > -1; }) : NAMES).forEach(function (n) { o[n] = dm(n).init && canPush(n) ? diff(n).length : 0; }); return o; }
+
+  /* ---------- which way each list travels on this phone ----------
+     cashier: uploads the selling work, downloads only what the manager sets. manager or owner: downloads everything, uploads settings.
+     both: a manager or owner phone that also sells (ticked on the Sync page), or a phone whose role is not known. */
+  var SELLS_KEY = 'marinabays_phone_sells';
+  var CASHIER_UP = ['sales', 'shifts', 'counter', 'expenses', 'dailyinv', 'invlog', 'inventory', 'avail', 'kitchen', 'stockmv'];
+  var CASHIER_DOWN = ['menu', 'config', 'recipes', 'avail', 'kitchen', 'dailyinv', 'stockmv'];
+  var MANAGER_UP = ['menu', 'config', 'recipes', 'avail', 'dailyinv', 'stockmv', 'expenses', 'inventory'];
+  var SETTINGS = ['menu', 'config', 'recipes', 'avail'];
+  function mode() {
+    var r = window.MBRole && window.MBRole.role ? window.MBRole.role() : '';
+    if (r === 'cashier' || r === 'none') return 'cashier';
+    if (r === 'manager' || r === 'owner') { try { if (origGet.call(LS, SELLS_KEY) === '1') return 'both'; } catch (e) {} return 'manager'; }
+    return 'both';
+  }
+  function canPush(n) { var m = mode(); return m === 'both' || (m === 'cashier' ? CASHIER_UP : MANAGER_UP).indexOf(n) > -1; }
+  function canPull(n) { return mode() !== 'cashier' || CASHIER_DOWN.indexOf(n) > -1; }
+
+  /* A list this phone uploads but never downloads needs no first read. Shifts are the exception: a new phone reads two small
+     records (next shift number, open shift) so it never reuses a shift number and writes over an old report. */
+  var seeding = null;
+  function seed() {
+    var waits = [];
+    NAMES.forEach(function (n) {
+      if (canPull(n) || !canPush(n) || dm(n).init || unavailable(n)) return;
+      if (n !== 'shifts') { dm(n).init = true; return; }
+      if (!backend.getOne) { waits.push(readOnce(n)); return; }
+      if (!seeding) seeding = Promise.all(['meta', 'cur'].map(function (id) { return backend.getOne(DS.shifts.coll, id); })).then(function (docs) {
+        countReads(2);
+        var have = localMap('shifts') || {}, take = docs.filter(function (r) { return r && !r.d && !(r.id === 'cur' && have.cur && have.cur !== 'null'); });
+        if (take.length && !applyRecs('shifts', take)) return;
+        dm('shifts').init = true; saveMeta(); seeding = null;
+        if (take.length && uses.shifts) reloadSoon();
+        push('shifts');
+      }).catch(function (e) { seeding = null; setStatus('error', friendly(e)); });
+      waits.push(seeding);
+    });
+    saveMeta();
+    return Promise.all(waits);
+  }
 
   /* ---------- status ---------- */
   var st = { state: cfg ? 'idle' : 'off', msg: '', last: meta.last || 0, user: null };
   var listeners = [];
+  var dead = {}, retry = {};      // live downloads that failed: how many times, and the waiting retry timer
   function setStatus(state, msg) {
+    if (state === 'synced' && Object.keys(dead).length) return;      // do not say synced while a list is not being received
     st.state = state; st.msg = msg || ''; st.last = meta.last || 0;
     listeners.slice().forEach(function (f) { try { f(getStatus()); } catch (e) {} });
   }
@@ -479,6 +521,12 @@
         }
         return res;
       },
+      getOne: async function (coll, id) {
+        var F = FB.fs, sn = await F.getDocFromServer(F.doc(FB.db, coll, id));
+        if (!sn.exists()) return null;
+        var x = sn.data();
+        return { id: id, v: x.v || '', d: x.d ? 1 : 0, s: x.s && x.s.toMillis ? x.s.toMillis() : 0 };
+      },
       // read a list ONE time and stop (no listener stays open). Same query as listen(), same shape of answer.
       read: async function (coll, sinceMs) {
         var F = FB.fs;
@@ -548,7 +596,7 @@
 
   /* ---------- reading from the cloud ---------- */
   var user = null, started = false, unsubs = [], applying = false, pend = {}, liveNames = [];   // liveNames: the lists this page has a live listener on
-  var interacted = false, loadedAt = Date.now();
+  var interacted = false, loadedAt = Date.now(), live = !!(me && me.getAttribute('data-live') != null);
   ['pointerdown', 'keydown', 'touchstart'].forEach(function (t) { window.addEventListener(t, function () { interacted = true; }, { capture: true, passive: true }); });
 
   /* Is this phone's clock right? Costs nothing: it only looks at the server time the cloud puts on each record it already sends.
@@ -578,10 +626,18 @@
   }
   function updateSince(n, docs) { var d = dm(n); noteClock(docs); docs.forEach(function (r) { if (r.s && r.s > d.since) d.since = r.s; }); }
 
+  // Changes waiting behind the Refresh bar are not saved on this phone yet. Keep the download cursor at the oldest one, so they are
+  // downloaded again if the page is closed without tapping Refresh.
+  function holdCursor(n) {
+    var d = dm(n), p = pend[n] || {};
+    Object.keys(p).forEach(function (id) { if (p[id].s && p[id].s < d.since) d.since = p[id].s; });
+  }
+
   function classify(n, r, lm) {
     var d = dm(n), sh = d.rec[r.id];
     if (sh && sh.h === H(r.v || '') && !!sh.d === !!r.d) return 'same';
     var lv = lm[r.id];
+    if (!canPush(n)) return (r.d ? lv === undefined : lv === r.v) ? 'adopt' : 'fresh';      // this phone never uploads this list, so the cloud wins
     if (r.d ? lv === undefined : lv === r.v) return 'adopt';
     // Did this phone change the record since it last synced? A merged list keeps the text it synced (sh.v). The other lists keep only a
     // fingerprint (sh.h), so compare that. Without this, a phone that never touched a record counted as having changed it, ignored what
@@ -649,15 +705,18 @@
         var base = pm && pm.merge ? pm.base : (sh && !sh.d ? sh.v : undefined);
         var mv = r.d ? null : mergeRec(n, r.id, base, lm[r.id], r.v);
         d.rec[r.id] = mk(n, r.d ? '' : r.v, r.d);
-        if (mv != null && mv !== lm[r.id]) fresh.push({ id: r.id, v: r.v, d: 0, merge: true, base: base, mv: mv });
+        if (mv != null && mv !== lm[r.id]) fresh.push({ id: r.id, v: r.v, s: r.s, d: 0, merge: true, base: base, mv: mv });
       }
     });
-    updateSince(n, docs); saveMeta();
+    updateSince(n, docs); holdCursor(n); saveMeta();
     if (!fresh.length) return;
     if (!uses[n]) { applyRecs(n, fresh.map(toApply)); return; }       // this page does not hold that list in memory
+    // view only pages (data-live) refresh by themselves
+    if (live && reloadSoon()) { applyRecs(n, fresh.map(toApply)); return; }
     if (!interacted && Date.now() - loadedAt < 8000 && reloadSoon()) { applyRecs(n, fresh.map(toApply)); return; }
     var p = pend[n] || (pend[n] = {});
     fresh.forEach(function (r) { p[r.id] = r; });
+    holdCursor(n); saveMeta();
     banner();
   }
 
@@ -670,7 +729,7 @@
   function backoffDelay(k) { var base = Math.min(300000, 5000 * Math.pow(2, Math.max(0, k - 1))); return Math.round(base * (0.8 + Math.random() * 0.4)); }
   function isOffline() { try { return typeof navigator !== 'undefined' && navigator.onLine === false; } catch (e) { return false; } }
   async function push(n) {
-    if (!user || !backend || pushing[n] || paused() || unavailable(n) || isOffline()) return;
+    if (!user || !backend || !canPush(n) || pushing[n] || paused() || unavailable(n) || isOffline()) return;
     if (bo[n] && bo[n].until > Date.now()) return;
     var d = dm(n); if (!d.init) return;
     var ch = diff(n); if (!ch.length) return;
@@ -697,7 +756,7 @@
       var b = bo[n] || (bo[n] = { k: 0, until: 0 }); b.k++; b.until = Date.now() + backoffDelay(b.k);
       setStatus(/offline|unavailable|network|Failed to fetch/i.test(String((e && (e.code || e.message)) || e)) ? 'offline' : 'error', friendly(e)); }
     pushing[n] = false;
-    if (diff(n).length && !paused()) schedule(n, bo[n] ? Math.max(1200, bo[n].until - Date.now()) : 1200);   // changes made while sending, or a try after the wait
+    if (canPush(n) && diff(n).length && !paused()) schedule(n, bo[n] ? Math.max(1200, bo[n].until - Date.now()) : 1200);   // changes made while sending, or a try after the wait
   }
   function flush() { NAMES.forEach(function (n) { push(n); }); }
 
@@ -716,26 +775,41 @@
     if (paused()) { setStatus('error', 'The free cloud limit for today is used up. Orders keep saving on this phone and will upload after the daily reset.'); return; }
     setStatus('syncing');
     var watched = 0, once = [];
+    seed();
     NAMES.forEach(function (n) {
-      if (unavailable(n)) return;                                     // orders not loaded on this page: leave that list alone
+      if (unavailable(n) || !canPull(n)) return;                      // orders not loaded here, or a list this phone only uploads
       var d = dm(n), shown = !listenOnly || !!listenOnly[n];
       if (d.init && !shown) return;                                   // already read once, and this page does not show it
       if (d.init && lowData() && !(listenOnly && listenOnly[n] && (n === 'kitchen' || n === 'avail'))) return;   // over this phone's daily read budget
       if (!d.init && d.retryAt && d.retryAt > Date.now()) return;     // a failed download waits before trying again
       if (!d.init && !shown) { once.push(n); return; }                // never read, and this page does not show it: read it one time, no listener
-      countReads(2);                                                  // starting a listener costs about 2 reads even with no news
       watched++; liveNames.push(n);
-      unsubs.push(backend.listen(DS[n].coll, d.init ? d.since : 0, function (docs, fromCache) {
-        if (!fromCache) countReads(docs.length);
-        if (!dm(n).init) { if (fromCache) return; initial(n, docs); }
-        else { if (fromCache && !docs.length) return; incremental(n, docs); }
-        if (st.state !== 'error') setStatus('synced');
-      }, function (err) { if (isQuotaErr(err)) { pauseForQuota(); return; } setStatus('error', friendly(err)); }));
+      watch(n);
     });
     once.forEach(function (n) { readOnce(n); });
     if (!watched && !once.length) setStatus('synced');                // nothing to watch here: uploads still work, so do not stay on "Syncing"
   }
-  function end() { unsubs.forEach(function (u) { try { u(); } catch (e) {} }); unsubs = []; liveNames = []; }
+  // one live download. If it fails it is started again after a wait (5 s, 10 s ... 5 minutes), or at once when the phone is back online or the app is reopened
+  function watch(n) {
+    var d = dm(n);
+    countReads(2);                                                    // starting a listener costs about 2 reads even with no news
+    unsubs.push(backend.listen(DS[n].coll, d.init ? d.since : 0, function (docs, fromCache) {
+      if (!fromCache) countReads(docs.length);
+      var back = !fromCache && !!dead[n]; if (back) delete dead[n];
+      if (!dm(n).init) { if (fromCache) return; initial(n, docs); }
+      else if (!fromCache || docs.length) incremental(n, docs);
+      if (back || st.state !== 'error') setStatus('synced');
+    }, function (err) {
+      if (isQuotaErr(err)) { pauseForQuota(); return; }
+      setStatus('error', friendly(err));
+      if (/permission-denied/i.test(String((err && (err.code || err.message)) || err))) return;   // trying again cannot fix this
+      dead[n] = (dead[n] || 0) + 1;
+      clearTimeout(retry[n]);
+      retry[n] = setTimeout(function () { delete retry[n]; if (user && !paused()) watch(n); }, backoffDelay(dead[n]));
+    }));
+  }
+  function revive() { Object.keys(retry).forEach(function (n) { clearTimeout(retry[n]); delete retry[n]; if (user && !paused()) watch(n); }); }
+  function end() { Object.keys(retry).forEach(function (n) { clearTimeout(retry[n]); }); retry = {}; dead = {}; unsubs.forEach(function (u) { try { u(); } catch (e) {} }); unsubs = []; liveNames = []; }
 
   // Read one list ONE time and stop. A list that was never read here gets the full first read (initial); a list already read gets only
   // what changed since the last cursor (incremental). Nothing stays open. If the phone is offline the answer is empty and from the cache,
@@ -777,8 +851,9 @@
     setStatus('syncing');
     NAMES.forEach(function (n) { if (!dm(n).init) delete dm(n).retryAt; });   // a person pressing the button may retry a failed first read
     bo = {};      // the person asked: forget the waiting times
-    NAMES.forEach(function (n) { if (dm(n).init && !unavailable(n) && keepIdList(n)) { diff(n); if (lastMissing[n] > 0) { dm(n).init = false; delete dm(n).retryAt; } } });      // orders missing on this phone: read that list in full again, once, to get them back
-    var res = await Promise.all(NAMES.filter(function (n) { return !unavailable(n); }).map(function (n) { return readOnce(n); }));
+    await seed();
+    NAMES.forEach(function (n) { if (mode() === 'both' && dm(n).init && !unavailable(n) && keepIdList(n)) { diff(n); if (lastMissing[n] > 0) { dm(n).init = false; delete dm(n).retryAt; } } });      // orders missing on this phone: read that list in full again, once, to get them back
+    var res = await Promise.all(NAMES.filter(function (n) { return !unavailable(n) && canPull(n); }).map(function (n) { return readOnce(n); }));
     var ok = res.filter(Boolean).length, failed = res.length - ok;
     flush();
     if (failed && st.state !== 'error') setStatus('offline', friendly({ code: 'unavailable' }));
@@ -803,15 +878,20 @@
     return true;
   }
   function findRole(email) {
-    if (!backend.getRole || !window.MBRole) return;
-    if (roleFresh(email)) return;
+    if (!backend.getRole || !window.MBRole) return Promise.resolve();
+    if (roleFresh(email)) return Promise.resolve();
     roleTriedAt = Date.now();
-    backend.getRole(email).then(function (r) {
+    return backend.getRole(email).then(function (r) {
       if (!r) return;                                                                         // could not tell (offline): keep the saved role, ask again later
+      var was = mode();
       window.MBRole.set(email, r);
       try { origSet.call(LS, ROLE_CHECK, '0'); } catch (e) {}
+      if (roleWaiting || mode() !== was) { roleWaiting = false; begin(); }
     }, function () {});
   }
+  // the role decides what is downloaded, so a new account waits for it before the first download
+  var roleWaiting = false;
+  function roleKnown(email) { var M = window.MBRole; return !backend.getRole || !M || !M.role || (!!M.role() && String(M.email ? M.email() : '') === String(email || '').toLowerCase()); }
 
   async function start() {
     if (!cfg) { setStatus('off', 'Firebase is not set up.'); return; }
@@ -821,7 +901,7 @@
       await backend.init(cfg);
       backend.onAuth(function (u) {
         user = u; st.user = u ? u.email : null;
-        if (u) { begin(); findRole(u.email); } else { end(); setStatus('signedout'); }
+        if (u) { roleWaiting = !roleKnown(u.email); if (!roleWaiting) begin(); else setStatus('syncing'); findRole(u.email); } else { end(); setStatus('signedout'); }
       });
     } catch (e) { started = false; setStatus('offline', friendly(e)); }
   }
@@ -910,13 +990,23 @@
     syncNow: function () { if (!user) return Promise.resolve(); bo = {}; flush(); return Promise.resolve(); },      // the person asked: forget the waiting times
     // read every list ONE time (what changed since last time), then upload what waits. Resolves to { ok, failed } (lists read, lists not read)
     pullNow: pullNow,
-    // forget what was synced; the next sync treats the cloud as the source for records it has
-    resync: function () { end(); meta.ds = {}; saveMeta(); if (user) begin(); }
+    mode: mode, sends: canPush, gets: canPull,
+    setSells: function (on) { try { origSet.call(LS, SELLS_KEY, on ? '1' : '0'); } catch (e) {} if (user) begin(); },
+    // download the menu and settings again. Sales history is kept and only its changes are read
+    resync: function () { end(); SETTINGS.forEach(function (n) { delete meta.ds[n]; }); saveMeta(); return pullNow(); },
+    // for a new or wiped phone only: download every record of every list again (one read for each record)
+    restore: async function () {
+      if (!user || paused()) return { ok: 0, failed: NAMES.length };
+      end(); meta.ds = {}; saveMeta();
+      var res = await Promise.all(NAMES.filter(function (n) { return !unavailable(n); }).map(function (n) { return readOnce(n); }));
+      var ok = res.filter(Boolean).length; flush();
+      return { ok: ok, failed: res.length - ok };
+    }
   };
 
   /* ---------- automatic ---------- */
-  window.addEventListener('online', function () { bo = {}; if (cfg && origGet.call(LS, ON_KEY) === '1') { if (!started) start(); else flush(); } });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); });
+  window.addEventListener('online', function () { bo = {}; if (cfg && origGet.call(LS, ON_KEY) === '1') { if (!started) start(); else { revive(); flush(); } } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { bo = {}; revive(); } flush(); });      // reopening the app sends and receives right away
   setInterval(function () { if (user) { flush(); if (Date.now() - roleTriedAt > ROLE_RETRY) findRole(user.email); } }, 60000);   // findRole does nothing while the saved role is recent
   if (cfg && origGet.call(LS, ON_KEY) === '1') start();
 })();

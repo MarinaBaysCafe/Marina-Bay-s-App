@@ -121,15 +121,52 @@
     return { from: from, to: to, rows: rows, total: tot, deleted: del };
   }
 
+  /* ---------- what one shift sold: drinks, food, cups and lids (no money) ---------- */
+  function soldList(no) {
+    var S = env().S;
+    // drinks and food apart, every drink with its size; cups and lids from every drink that was made
+    var x = {}, dr = {}, fd = {}, cups = {}, lids = {};
+    x.drinkQty = 0; x.foodQty = 0; x.cupQty = 0;
+    S.salesOf(no).forEach(function (s) {
+      if (s.del) return;
+      (s.lines || []).forEach(function (l) {
+        var q = num(l.qty); if (!(q > 0)) return;
+        if (!(s.cor && s.ret)) { if (l.cup) { cups[l.cup] = (cups[l.cup] || 0) + q; x.cupQty += q; } if (l.lid) lids[l.lid] = (lids[l.lid] || 0) + q; }
+        if (s.cor) return;
+        var name = String(l.name || '(no name)');
+        if (S.cupName(l.opt) || S.isDrink(l)) { var d = dr[name] || (dr[name] = {}), z = String(l.opt || '') || 'No size'; d[z] = (d[z] || 0) + q; x.drinkQty += q; }
+        else { fd[name] = (fd[name] || 0) + q; x.foodQty += q; }
+      });
+    });
+    function list(o) { return Object.keys(o).sort().map(function (k) { return { name: k, qty: o[k] }; }); }
+    x.drinkRows = Object.keys(dr).sort().map(function (k) { return { name: k, sizes: Object.keys(dr[k]).sort().map(function (z) { return { opt: z, qty: dr[k][z] }; }) }; });
+    x.foodRows = list(fd); x.cupRows = list(cups); x.lidRows = list(lids);
+    return x;
+  }
+  function soldSlip(p, x) {
+    p.rule(); p.center('Drinks'); p.rule();
+    x.drinkRows.forEach(function (i) { p.text(i.name); i.sizes.forEach(function (z) { p.row('  ' + z.opt, String(z.qty)); }); });
+    p.row('Total drinks', String(x.drinkQty), { b: true });
+    p.rule(); p.center('Cups used'); p.rule();
+    x.cupRows.forEach(function (c) { p.row(c.name, String(c.qty)); });
+    p.row('Total cups', String(x.cupQty), { b: true });
+    if (x.lidRows.length) { p.rule(); p.center('Lids used'); p.rule(); x.lidRows.forEach(function (c) { p.row(c.name, String(c.qty)); }); }
+    p.rule(); p.center('Food'); p.rule();
+    x.foodRows.forEach(function (i) { p.row(i.name, String(i.qty)); });
+    p.row('Total food', String(x.foodQty), { b: true });
+  }
+
   /* ---------- X-read: the report so far, without closing the shift ---------- */
   function xread(blind) {
     var E = env(), S = E.S, cur = S.current(); if (!cur) return null;
     var r = S.report(cur, {}), it = itemsSold(S.phDate(cur.openedAt), S.phDate(Date.now()), { shift: cur.no }), items = 0;
     it.rows.forEach(function (x) { items += x.qty; });
     var x = { no: r.no, store: r.store, pos: r.pos, openedAt: r.openedAt, openedBy: r.openedBy, at: Date.now(), orders: r.orders, items: items, gross: r.gross, corrected: r.corrected, discounts: r.discounts, net: r.net, ewallet: r.ewallet, blind: !!blind, itemRows: it.rows };
+    x.refunded = r.refunded || 0; x.cashRefunded = r.cashRefunded || 0; x.corrected = Math.round((r.corrected - x.refunded) * 100) / 100;
     var disc = 0; S.salesOf(cur.no).forEach(function (s) { if (!s.cor && num(s.disc) > 0) disc++; }); x.discountCount = disc;
     x.byMethod = (r.byMethod || []).filter(function (m) { return !blind || !/^cash$/i.test(String(m.id)) && !/^cash$/i.test(String(m.name)); });
-    if (!blind) { x.startCash = r.startCash; x.cash = r.cash; x.cashPayments = r.cashPayments; x.paidOut = r.paidOut; x.expected = r.expected; }
+    if (blind) { delete x.gross; delete x.net; }
+    else { x.startCash = r.startCash; x.cash = r.cash; x.cashPayments = r.cashPayments; x.paidOut = r.paidOut; x.expected = r.expected; }
     return x;
   }
   function xReadSlip(p, x) {
@@ -139,13 +176,11 @@
     p.text('Shift number: ' + x.no); p.text('POS: ' + x.pos); p.row('Shift opened', S.fmtDT(x.openedAt)); if (x.openedBy) p.text('  By: ' + x.openedBy, { indent: '      ' });
     p.row('Report time', S.fmtDT(x.at));
     p.rule(); p.center('Sales so far'); p.rule();
-    p.row('Orders', String(x.orders)); p.row('Items sold', String(x.items)); p.row('Gross sales', N(x.gross), { b: true });
-    p.row('Corrected orders', N(x.corrected)); p.row('Discounts', N(x.discounts)); p.row('Orders with a discount', String(x.discountCount)); p.row('Net sales', N(x.net), { b: true });
+    p.row('Orders', String(x.orders)); p.row('Items sold', String(x.items)); if (!x.blind) p.row('Gross sales', N(x.gross), { b: true });
+    p.row('Corrected orders', N(x.corrected)); if (x.refunded) p.row('Refunded orders', N(x.refunded)); p.row('Discounts', N(x.discounts)); p.row('Orders with a discount', String(x.discountCount)); if (!x.blind) p.row('Net sales', N(x.net), { b: true });
     p.row('E-wallet', N(x.ewallet));
     if (x.byMethod.length) { p.rule(); p.center('By payment method'); p.rule(); x.byMethod.forEach(function (m) { p.row(m.name, N(m.amt)); }); }
-    if (!x.blind) { p.rule(); p.center('Cash drawer so far'); p.rule(); p.row('Starting cash', N(x.startCash)); p.row('Cash payments', N(x.cashPayments)); p.row('Paid out (expenses)', N(x.paidOut)); p.row('Expected cash now', N(x.expected), { b: true }); }
-    p.rule(); p.center('Items sold'); p.rule();
-    x.itemRows.forEach(function (i) { p.row(i.name, String(i.qty)); i.sizes.forEach(function (z) { if (z.opt && i.sizes.length > 1) p.text('  ' + z.opt + ' x ' + z.qty, { indent: '    ' }); }); });
+    if (!x.blind) { p.rule(); p.center('Cash drawer so far'); p.rule(); p.row('Starting cash', N(x.startCash)); p.row('Cash payments', N(x.cashPayments)); if (x.cashRefunded) p.row('Cash refunds', '-' + N(x.cashRefunded)); p.row('Paid out (expenses)', N(x.paidOut)); p.row('Expected cash now', N(x.expected), { b: true }); }
     p.rule(); p.center('X-READ: the shift is still open');
   }
 
@@ -176,5 +211,5 @@
     out.push([]); out.push(['Summary', 'Sales without VAT', P(m.sales), 'Cost of goods', P(m.cogs), 'Margin', P(m.margin), m.pct + '%']); return csv(out);
   }
 
-  window.MBReports = { shiftsReport: shiftsReport, shiftsCsv: shiftsCsv, ordersIn: ordersIn, itemsSold: itemsSold, taxReport: taxReport, discountReport: discountReport, margin: margin, xread: xread, xReadSlip: xReadSlip, csv: csv, itemsCsv: itemsCsv, taxCsv: taxCsv, discountCsv: discountCsv, marginCsv: marginCsv, lineCents: lineCents, discountParts: discountParts };
+  window.MBReports = { soldList: soldList, soldSlip: soldSlip, shiftsReport: shiftsReport, shiftsCsv: shiftsCsv, ordersIn: ordersIn, itemsSold: itemsSold, taxReport: taxReport, discountReport: discountReport, margin: margin, xread: xread, xReadSlip: xReadSlip, csv: csv, itemsCsv: itemsCsv, taxCsv: taxCsv, discountCsv: discountCsv, marginCsv: marginCsv, lineCents: lineCents, discountParts: discountParts };
 })();

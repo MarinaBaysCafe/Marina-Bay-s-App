@@ -30,6 +30,11 @@
 
   function ask(o) {
     return new Promise(function (resolve) {
+      var t = String((o && o.title) || ''), C = window.MBCloud;
+      // a manager phone does not upload sales, so a change to an order made there would never reach the cashier phone
+      if (C && C.mode && C.mode() === 'manager' && C.status().user && /corrected|^correct |^refund|(delete|restore)\b.*\b(order|shift)/i.test(t)) {
+        alert('Do this on the cashier phone. This phone does not upload sales.'); resolve({ ok: false, reason: '' }); return;
+      }
       var sec = window.MBSecurity, mgr = !!(sec && sec.hasManager && sec.hasManager() && needsManager(o));
       if (!sec || (!mgr && !sec.enabled())) { resolve({ ok: true, reason: '', noPin: true }); return; }
       var d = document.createElement('div');

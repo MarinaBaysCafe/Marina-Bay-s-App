@@ -5,7 +5,7 @@
    so an old copy of the app can never write over data in a newer format. Raise it only when the saved format changes in a way old code would damage.
    Also draws two small bars: "Update needed" and "TEST MODE". */
 (function () {
-  var V = { app: '1.6.0', cache: 72, schema: 2 }, newer = 0, storeMsg = '', updReady = false;
+  var V = { app: '1.7.2', cache: 78, schema: 2 }, newer = 0, storeMsg = '', updReady = false;
   V.label = V.app + ' (cache ' + V.cache + ')';
   V.seen = function (n) { n = Number(n) || 0; if (n > V.schema && n > newer) { newer = n; draw(); } };
   V.outdated = function () { return newer > V.schema; };
