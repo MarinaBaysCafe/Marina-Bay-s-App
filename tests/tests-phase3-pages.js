@@ -50,13 +50,19 @@ async function blobBytes(w) { return new Promise(function (r) { var f = new w.Fi
   ok(!!$('xBtn'), 'x-read: the button is on the open shift'); K.click(w, $('xBtn')); await sleep(100);
   var shx = $('sheet'); ok(!!shx.querySelector('.sh-head [data-close]') && !!shx.querySelector('.sh-body .rrow') && !!shx.querySelector('.sh-foot #xPrint'), 'x-read: the sheet has a header with a close button, a scrolling body and a footer like End shift, so a long list stays inside the sheet');
   var sheet = $('sheet').textContent;
-  ok(/X-read/.test(sheet) && /still open/.test(sheet) && /Expected cash now/.test(sheet) && /Spanish Latte/.test(sheet) && /Items sold/.test(sheet), 'x-read: a manager sees the sales, the cash drawer and the items sold');
+  ok(/X-read/.test(sheet) && /still open/.test(sheet) && /Expected cash now/.test(sheet) && !/Spanish Latte|Drinks \(|Food \(|Cups used|Lids used/.test(sheet), 'x-read: a manager sees the sales and the cash drawer, with no item, cup or lid lists');
   ok(before === JSON.stringify(js(w, 'marinabays_sales_v1')) + JSON.stringify(js(w, 'marinabays_shifts_v1')) && js(w, 'marinabays_shifts_v1').cur.no === 1, 'x-read: nothing changed and the shift is still open');
   ok(JSON.parse(w.localStorage.getItem('marinabays_audit_v1') || '[]').some(function (x) { return x.a === 'X-read'; }), 'x-read: it is in the activity log'); w.close();
   var cs = base(); cs.marinabays_role_v1 = { role: 'cashier' };
   dom = await K.open('apps/shift/', { seed: cs, wait: 1000 }); w = dom.window; d = w.document; $ = function (id) { return d.getElementById(id); };
-  K.click(w, $('xBtn')); await sleep(100); sheet = $('sheet').textContent;
-  ok(/X-read/.test(sheet) && /Orders/.test(sheet) && /Spanish Latte/.test(sheet) && !/Expected cash|Starting cash|Cash payments|Cash drawer/.test(sheet), 'x-read: a cashier sees the sales and items but no cash figures (blind)'); w.close();
+  ok(!!$('xBtn') && !/Net sales|Gross sales|Expected cash/.test($('shiftBody').textContent), 'x-read: a cashier has the button and the shift screen shows no sales figures');
+  K.click(w, $('xBtn')); await sleep(100);
+  ok(/X-read/.test($('sheet').textContent) && !/Net sales|Gross sales|Expected cash|Cash payments|Starting cash|Cups used/.test($('sheet').textContent), 'x-read: a cashier sees no gross, net or cash');
+  K.click(w, $('sheet').querySelector('[data-close]'));
+  setv(w, $('shiftBody') && (K.click(w, $('endBtn')), $('enActual')), '1'); K.click(w, $('enOnly')); await sleep(100);
+  ok(!!$('mdlOk') && !!js(w, 'marinabays_shifts_v1').cur, 'end shift: a cashier confirms the count first'); K.click(w, $('mdlOk')); await sleep(200);
+  var after = $('shiftBody').textContent;
+  ok(!js(w, 'marinabays_shifts_v1').cur && /Short|Over|Balanced/.test(after) && !!$('printResult') && !/Net sales|Gross sales|Expected cash/.test(after), 'end shift: a cashier sees only short or over'); ok(!/(Short|Over) \u20B1/.test(after), 'end shift: no amount for the cashier'); w.close();
 
   // ---- legal receipt lines ----
   dom = await K.open('apps/printers/', { seed: {}, wait: 1000 }); w = dom.window; d = w.document; $ = function (id) { return d.getElementById(id); };

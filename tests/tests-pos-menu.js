@@ -38,9 +38,9 @@ function fakeP() {
 }
 
 /* ================= corrections ================= */
-test('there is no refund any more: the API is markCorrected, and an order cannot be corrected twice', function () {
+test('a corrected order cannot be corrected twice, and old field names are not used', function () {
   var S = boot({ marinabays_menu_v1: MENU }); S.start(500, 'Ana'); var a = sellL(S, [latte()]);
-  eq(typeof S.refund, 'undefined'); eq(typeof S.refundPrompt, 'undefined'); eq(typeof S.markCorrected, 'function');
+  eq(typeof S.refund, 'function'); eq(typeof S.markCorrected, 'function');
   eq(S.markCorrected(a.id), true); eq(S.markCorrected(a.id), false);
   var s = S.sales()[0]; eq([s.cor, !!s.corT, 'ref' in s, 'refT' in s], [1, true, false, false]);
 });
@@ -278,14 +278,11 @@ test('POS: option choices are in the item sheet, the editor, the cart and the ba
   yes(/S\.groupLines\(cart\)/.test(h) && !/S\.isDrink\(l\) \? drinkIx/.test(h), 'cart grouped by section, not Food and Drinks');
   yes(/ogFields\(it, defaultOg\(it\)\)/.test(h), 'barcode adds the first choices');
 });
-test('no page, script or printout still says Refund (only the migration notes, payment reference numbers and the refund POLICY text keep the word)', function () {
-  var bad = [];
-  function scan(dir) { fs.readdirSync(path.join(ROOT, dir)).forEach(function (f) {
-    var rel = dir + '/' + f, st = fs.statSync(path.join(ROOT, rel)); if (st.isDirectory()) { if (!/node_modules|tests|docs/.test(f)) scan(rel); return; }
-    if (!/\.(html|js)$/.test(f)) return;
-    read(rel).split('\n').forEach(function (l, i) { if (/refund/i.test(l) && !/migrat|renamed|old names|Refunds are now|ref -> cor|cashRefunds ->|'refunds' in h|'cashRefunds' in h/i.test(l) && !/polic|polRefund|Refunds and changes|#refund|'refund'|refund:|terms, refunds|Refunds<\/a>/i.test(l)) bad.push(rel + ':' + (i + 1)); });
-  }); }
-  scan('apps'); scan('shared'); eq(bad, []);
+test('a refund is left out of net sales, comes out of the drawer and is shown apart from corrections', function () {
+  var S = boot({ marinabays_menu_v1: MENU }); S.start(500, 'Ana'); var a = sellL(S, [latte()]);
+  eq(S.markCorrected(a.id, false, false, true), true);
+  var r = S.report(S.current());
+  eq([r.net, r.refunded, r.cashRefunded, r.expected], [0, a.net, a.net, 500]);
 });
 test('the Menu editor can reorder items and edit option groups, and its Out of stock box uses the same list', function () {
   var h = read('apps/menu/index.html');

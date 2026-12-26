@@ -101,7 +101,7 @@ ok(browser(lsOld, store()).R.savedAt() === 12345, 'savedAt is read back after th
 lsOld.setItem(KEY, '{damaged'); ok(browser(lsOld, store()).R.savedAt() === 0, 'a damaged saved role gives savedAt 0 (so it is looked up again)');
 var cl = read('shared/js/cloud.js');
 ok(/ROLE_MAX_AGE = 12 \* 3600000/.test(cl), 'cloud.js looks the role up again only when it is older than 12 hours');
-ok(/function roleFresh\(email\)/.test(cl) && /if \(roleFresh\(email\)\) return;/.test(cl), 'findRole does nothing while the saved role is recent');
+ok(/function roleFresh\(email\)/.test(cl) && /if \(roleFresh\(email\)\) return Promise\.resolve\(\);/.test(cl), 'findRole does nothing while the saved role is recent');
 ok(/markRoleCheck\(\);\s*\n\s*await backend\.signIn\(/.test(cl) && /markRoleCheck\(\);\s*\n\s*await backend\.signInGoogle\(/.test(cl), 'both sign in ways ask for a fresh lookup');
 ok(/if \(!r\) return;/.test(cl), 'a lookup that cannot finish keeps the saved role');
 

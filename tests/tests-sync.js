@@ -45,9 +45,9 @@ function makeBackend(db, phone) {
       var ids = Object.keys(coll(db, c)).filter(function (id) { return coll(db, c)[id].s >= (since || 0); });
       return { docs: ids.map(function (id) { var x = coll(db, c)[id]; return { id: id, v: x.v, d: x.d ? 1 : 0, s: x.s }; }), fromCache: false };
     },
-    listen: function (c, since, cb) {
+    listen: function (c, since, cb, onErr) {
       (phone.listenLog = phone.listenLog || []).push(c);
-      var l = { coll: c, cb: cb, phone: phone, queue: [] }; db.listeners.push(l);
+      var l = { coll: c, cb: cb, err: onErr, phone: phone, queue: [] }; db.listeners.push(l);
       var docs = Object.keys(coll(db, c)).filter(function (id) { return coll(db, c)[id].s >= (since || 0); }).map(function (id) { var x = coll(db, c)[id]; return { id: id, v: x.v, d: x.d ? 1 : 0, s: x.s }; });
       deliver(l, docs.length || !since ? docs : []);
       if (!docs.length) setTimeout(function () { if (phone.online && !phone.hold) cb([], false); }, 0);
@@ -755,6 +755,25 @@ test('an empty order storage (a browser that lost its data) cannot delete the cl
   var A = makePhone('A', db, { raw: { marinabays_orderstore_v1: JSON.stringify({ mode: 'idb' }) }, setup: storeStub(state) }); await settle([A], 4);
   eq(Object.keys(coll(db, 'sync_sales')).length, 5, 'the cloud still has all 5'); eq(Object.keys(coll(db, 'sync_sales')).every(function (k) { return !coll(db, 'sync_sales')[k].d; }), true);
   eq(state[SALES].sales.length, 5, 'the first read brought them into the empty store');
+});
+
+test('a live download that fails is started again when the app is back online', async function () {
+  var x = await seeded(), P = makePhone('P', x.db, { uses: 'expenses', listen: 'expenses' }); await settle([P]);
+  var mine = x.db.listeners.filter(function (l) { return l.phone === P; }); eq(mine.length, 1);
+  x.db.listeners = x.db.listeners.filter(function (l) { return l.phone !== P; });
+  mine[0].err({ code: 'unavailable' }); await tick(20);
+  P.goOffline(); await tick(20); P.goOnline(); P.handlers.online(); await settle([P]);
+  eq(x.db.listeners.filter(function (l) { return l.phone === P; }).length, 1, 'watching again');
+});
+
+test('changes held behind the Refresh bar are downloaded again after the page is closed', async function () {
+  var x = await seeded(), P = makePhone('P', x.db, { uses: 'expenses', listen: 'expenses' }); await settle([P]);
+  P.handlers.pointerdown();      // in use, so new changes wait behind the Refresh bar
+  var l = x.db.listeners.filter(function (l) { return l.phone === P; })[0], id = 'day:2026-12-24', t = x.db.clock += 100000;
+  var v = JSON.stringify([{ id: 'e-new', amt: 5 }]);
+  coll(x.db, l.coll)[id] = { v: v, d: 0, s: t }; l.cb([{ id: id, v: v, d: 0, s: t }], false); await tick(20);
+  var P2 = makePhone('P2', x.db, { uses: 'expenses', listen: 'expenses', raw: savedStorage(P) }); await settle([P2]);
+  eq(savedStorage(P2)['marinabays_expenses_v1'].indexOf('e-new') > -1, true, 'downloaded after reopening');
 });
 
 (async function () {
